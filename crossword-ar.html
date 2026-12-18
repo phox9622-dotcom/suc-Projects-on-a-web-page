@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مولّد الكلمات المتقاطعة العربية</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --accent: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --cell-bg: #ffffff;
+      --cell-block: #0b1120;
+      --cell-active: #fef08a;
+      --cell-focus: #fde047;
+      --cell-ok: #bbf7d0;
+      --cell-err: #fecaca;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      min-height: 100vh;
+    }
+
+    header {
+      max-width: 1150px;
+      margin: 0 auto 14px;
+      background: var(--panel);
+      padding: 14px 20px;
+      border-radius: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .title {
+      font-size: 1.3rem;
+      font-weight: bold;
+      color: var(--accent);
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    select, button {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: none;
+      font-size: 0.9rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    select {
+      background: #334155;
+      color: var(--text);
+      border: 1px solid #475569;
+    }
+
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      transition: transform 0.12s, opacity 0.2s;
+    }
+
+    button:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn-secondary { background: #334155; color: var(--text); }
+    .btn-green { background: #22c55e; color: #052e16; }
+
+    .status-bar {
+      max-width: 1150px;
+      margin: 0 auto 14px;
+      background: var(--panel);
+      padding: 10px 16px;
+      border-radius: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.92rem;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .active-clue-banner {
+      color: #fde047;
+      font-weight: bold;
+    }
+
+    .gen-stats {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .main-layout {
+      max-width: 1150px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 880px) {
+      .main-layout { grid-template-columns: 1fr; }
+    }
+
+    .board-card, .clues-card {
+      background: var(--panel);
+      border-radius: 14px;
+      padding: 16px;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .board-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* شبكة الكلمات المتقاطعة (RTL: العمود 0 على اليمين) */
+    .cw-grid {
+      display: grid;
+      gap: 2px;
+      background: var(--cell-block);
+      padding: 4px;
+      border-radius: 8px;
+      border: 2px solid #334155;
+      direction: rtl;
+    }
+
+    .cw-cell {
+      width: clamp(28px, 6.8vw, 44px);
+      height: clamp(28px, 6.8vw, 44px);
+      position: relative;
+      background: var(--cell-block);
+    }
+
+    .cw-cell.white {
+      background: var(--cell-bg);
+      border-radius: 3px;
+    }
+
+    .cw-cell.in-word { background: var(--cell-active); }
+    .cw-cell.focused { background: var(--cell-focus); }
+    .cw-cell.correct { background: var(--cell-ok) !important; }
+    .cw-cell.wrong { background: var(--cell-err) !important; }
+
+    .cell-num {
+      position: absolute;
+      top: 1px;
+      right: 3px;
+      font-size: 0.65rem;
+      font-weight: bold;
+      color: #475569;
+      pointer-events: none;
+      line-height: 1;
+      z-index: 2;
+    }
+
+    .cell-input {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: transparent;
+      text-align: center;
+      font-size: clamp(1rem, 3.2vw, 1.35rem);
+      font-weight: bold;
+      color: #0f172a;
+      outline: none;
+      padding-top: 6px;
+      caret-color: transparent;
+      cursor: pointer;
+    }
+
+    .board-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .clues-card {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      max-height: 75vh;
+      overflow-y: auto;
+    }
+
+    @media (max-width: 520px) {
+      .clues-card { grid-template-columns: 1fr; }
+    }
+
+    .clue-col h3 {
+      color: var(--accent);
+      font-size: 1rem;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .clue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .clue-item {
+      padding: 7px 10px;
+      border-radius: 7px;
+      background: rgba(0,0,0,0.22);
+      font-size: 0.88rem;
+      line-height: 1.5;
+      cursor: pointer;
+      transition: background 0.15s;
+      border: 1px solid transparent;
+    }
+
+    .clue-item:hover { background: rgba(255,255,255,0.08); }
+    .clue-item.active {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: var(--accent);
+    }
+    .clue-item.solved {
+      opacity: 0.55;
+      text-decoration: line-through;
+    }
+
+    .clue-num {
+      color: var(--accent);
+      font-weight: bold;
+      margin-left: 4px;
+    }
+
+    .note {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="title">📝 مولّد الكلمات المتقاطعة العربية</div>
+    <div class="toolbar">
+      <select id="size-select" onchange="generateNewGame()">
+        <option value="9">شبكة صغيرة (9×9)</option>
+        <option value="11" selected>شبكة متوسطة (11×11)</option>
+        <option value="13">شبكة كبيرة (13×13)</option>
+      </select>
+      <button onclick="generateNewGame()">توليد لعبة جديدة</button>
+    </div>
+  </header>
+
+  <div class="status-bar">
+    <div class="active-clue-banner" id="active-clue-banner">اضغط على أي مربع أبيض للبدء</div>
+    <div class="gen-stats" id="gen-stats"></div>
+  </div>
+
+  <div class="main-layout">
+    <div class="board-card">
+      <div class="cw-grid" id="cw-grid"></div>
+      <div class="board-actions">
+        <button class="btn-green" onclick="checkAnswers()">تحقق من الإجابات</button>
+        <button class="btn-secondary" onclick="revealLetter()">كشف حرف</button>
+        <button class="btn-secondary" onclick="revealWord()">كشف كلمة</button>
+        <button class="btn-secondary" onclick="revealAll()">إظهار الحل</button>
+      </div>
+      <div class="note">💡 اضغط على نفس المربع مرتين لتبديل الاتجاه (أفقي / عمودي) • تُقبل الهمزات كحرف (ا)</div>
+    </div>
+
+    <div class="clues-card">
+      <div class="clue-col">
+        <h3>⬅️ أفقي</h3>
+        <div class="clue-list" id="across-clues"></div>
+      </div>
+      <div class="clue-col">
+        <h3>⬇️ عمودي</h3>
+        <div class="clue-list" id="down-clues"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // قاموس عربي غني ومتنوع (الكلمات تُطبع مع توحيد الألف لتسهيل التقاطع)
+    const DICTIONARY = [
+      { w: "اسد", c: "يُلقب بملك الغابة" },
+      { w: "قمر", c: "جرم سماوي يدور حول الأرض" },
+      { w: "شمس", c: "النجم الذي يضيء نهارنا" },
+      { w: "بحر", c: "مسطح مائي مالح واسع" },
+      { w: "نهر", c: "مجرى مائي عذب" },
+      { w: "جبل", c: "تضريس أرضي مرتفع جداً" },
+      { w: "مصر", c: "دولة عربية تقع في شمال شرق أفريقيا" },
+      { w: "عسل", c: "مادة حلوة يصنعها النحل" },
+      { w: "نحل", c: "حشرة تصنع العسل" },
+      { w: "نمل", c: "حشرة صغيرة معروفة بالنظام والعمل" },
+      { w: "صقر", c: "طائر جارح حاد البصر" },
+      { w: "نسر", c: "من أكبر الطيور الجارحة" },
+      { w: "ذهب", c: "معدن ثمين أصفر اللون" },
+      { w: "فضة", c: "معدن ثمين أبيض لامع" },
+      { w: "جمل", c: "يُلقب بسفينة الصحراء" },
+      { w: "حصن", c: "قلعة دفاعية قديمة" },
+      { w: "قلم", c: "أداة للكتابة" },
+      { w: "ورق", c: "مادة تُصنع منها الكتب والدفاتر" },
+      { w: "بيت", c: "مسكن الإنسان" },
+      { w: "عين", c: "عضو الإبصار" },
+      { w: "اذن", c: "عضو السمع" },
+      { w: "قلب", c: "عضو يضخ الدم في الجسم" },
+      { w: "رمل", c: "حبيبات دقيقة تغطي الصحراء" },
+      { w: "ثلج", c: "ماء متجمد يتساقط في الشتاء" },
+      { w: "مطر", c: "ماء ينزل من السحاب" },
+      { w: "نجم", c: "جرم سماوي مضيء بذاته" },
+      { w: "فجر", c: "بداية الصباح قبل شروق الشمس" },
+      { w: "ليل", c: "الفترة بين الغروب والشروق" },
+      { w: "صيف", c: "أشد فصول السنة حرارة" },
+      { w: "شتاء", c: "أبرد فصول السنة" },
+      { w: "ربيع", c: "فصل تتفتح فيه الأزهار" },
+      { w: "خريف", c: "فصل تتساقط فيه أوراق الشجر" },
+      { w: "فهد", c: "أسرع حيوان بري في العالم" },
+      { w: "حوت", c: "أضخم حيوان بحري" },
+      { w: "قرش", c: "سمكة بحرية مفترسة" },
+      { w: "عنب", c: "فاكهة تنمو في عناقيد" },
+      { w: "موز", c: "فاكهة صفراء مقوسة" },
+      { w: "بلح", c: "ثمرة شجرة النخيل" },
+      { w: "خبز", c: "طعام أساسي يُصنع من الدقيق" },
+      { w: "شاي", c: "مشروب ساخن من أوراق مجففة" },
+      { w: "ملح", c: "مادة تضاف للطعام لإعطاء المذاق" },
+      { w: "سكر", c: "مادة حلوة للتحلية" },
+      { w: "مكة", c: "أقدس مدينة عند المسلمين" },
+      { w: "جدة", c: "مدينة سعودية على البحر الأحمر" },
+      { w: "دمشق", c: "عاصمة سوريا" },
+      { w: "بغداد", c: "عاصمة العراق" },
+      { w: "تونس", c: "دولة عربية في شمال أفريقيا" },
+      { w: "عمان", c: "عاصمة الأردن" },
+      { w: "اسوان", c: "مدينة مصرية جنوبية تشتهر بالسد العالي" },
+      { w: "النيل", c: "أطول نهر في أفريقيا" },
+      { w: "دجلة", c: "نهر يمر بالعراق" },
+      { w: "فرات", c: "نهر يتدفق عبر تركيا وسوريا والعراق" },
+      { w: "سحاب", c: "تجمع لبخار الماء في السماء" },
+      { w: "صحراء", c: "أرض واسعة قليلة المطر" },
+      { w: "غابة", c: "أرض كثيفة الأشجار" },
+      { w: "شلال", c: "سقوط الماء من مكان مرتفع" },
+      { w: "بركان", c: "جبل تخرج منه الحمم المنصهرة" },
+      { w: "زلزال", c: "اهتزاز مفاجئ في قشرة الأرض" },
+      { w: "كوكب", c: "جرم سماوي يدور حول نجم" },
+      { w: "مريخ", c: "يُعرف بالكوكب الأحمر" },
+      { w: "زحل", c: "كوكب يتميز بحلقاته" },
+      { w: "عطارد", c: "أقرب كوكب إلى الشمس" },
+      { w: "مجرة", c: "تجمع هائل من النجوم" },
+      { w: "فضاء", c: "الفراغ خارج الغلاف الجوي" },
+      { w: "صاروخ", c: "مركبة تنطلق نحو الفضاء" },
+      { w: "سفينة", c: "وسيلة نقل بحرية كبيرة" },
+      { w: "طائرة", c: "وسيلة نقل جوية" },
+      { w: "قطار", c: "وسيلة نقل تسير على قضبان" },
+      { w: "سيارة", c: "مركبة برية بأربع عجلات" },
+      { w: "دراجة", c: "مركبة بعجلتين" },
+      { w: "كتاب", c: "مجموعة صفحات للقراءة" },
+      { w: "مكتبة", c: "مكان يضم الكثير من الكتب" },
+      { w: "مدرسة", c: "مكان لتعليم الطلاب" },
+      { w: "جامعة", c: "مؤسسة للتعليم العالي" },
+      { w: "طبيب", c: "من يعالج المرضى" },
+      { w: "مهندس", c: "من يصمم المباني أو الآلات" },
+      { w: "معلم", c: "من يدرّس الطلاب" },
+      { w: "شاعر", c: "من يكتب القصائد" },
+      { w: "حديد", c: "معدن قوي يُستخدم في البناء" },
+      { w: "نحاس", c: "معدن أحمر موصل للكهرباء" },
+      { w: "زجاج", c: "مادة شفافة تُصنع من الرمل" },
+      { w: "الماس", c: "أصلب حجر كريم طبيعي" },
+      { w: "مرجان", c: "كائن بحري يُكوّن شعاباً ملونة" },
+      { w: "تمساح", c: "زاحف مائي مفترس كبير" },
+      { w: "زرافة", c: "أطول حيوان على الأرض" },
+      { w: "فراشة", c: "حشرة ذات أجنحة ملونة" },
+      { w: "عصفور", c: "طائر صغير مغرد" },
+      { w: "بطريق", c: "طائر لا يطير ويعيش في الجليد" },
+      { w: "دلفين", c: "ثديي بحري ذكي" },
+      { w: "غزال", c: "حيوان بري رشيق" },
+      { w: "ارنب", c: "حيوان طويل الأذنين" },
+      { w: "تفاح", c: "فاكهة حمراء أو خضراء شهيرة" },
+      { w: "برتقال", c: "فاكهة حمضية غنية بفيتامين سي" },
+      { w: "بطيخ", c: "فاكهة صيفية كبيرة حمراء من الداخل" },
+      { w: "رمان", c: "فاكهة تحتوي على حبوب حمراء" },
+      { w: "زيتون", c: "شجرة يُعصر من ثمرها الزيت" },
+      { w: "نخلة", c: "شجرة تثمر البلح" },
+      { w: "ساعة", c: "أداة لمعرفة الوقت" },
+      { w: "بوصلة", c: "أداة تحدد الاتجاهات" },
+      { w: "خريطة", c: "رسم يوضح مواقع البلدان" },
+      { w: "هاتف", c: "جهاز للاتصال" },
+      { w: "حاسوب", c: "جهاز إلكتروني لمعالجة البيانات" },
+      { w: "شطرنج", c: "لعبة ذهنية من 64 مربعاً" },
+      { w: "دومينو", c: "لعبة من 28 قطعة مرقطة" },
+      { w: "سباحة", c: "رياضة التحرك في الماء" },
+      { w: "رمضان", c: "شهر الصيام عند المسلمين" },
+      { w: "تاريخ", c: "علم يدرس أحداث الماضي" },
+      { w: "كيمياء", c: "علم يدرس المادة وتفاعلاتها" },
+      { w: "فيزياء", c: "علم يدرس الطاقة والحركة" },
+      { w: "مفتاح", c: "أداة لفتح الأقفال" },
+      { w: "مصباح", c: "أداة تعطي الضوء" },
+      { w: "نافذة", c: "فتحة في الجدار للتهوية" },
+      { w: "مرآة", c: "سطح يعكس الصورة" },
+      { w: "حقيبة", c: "أداة لحمل الأغراض والكتب" },
+      { w: "طاولة", c: "أثاث له سطح وأرجل" },
+      { w: "كرسي", c: "مقعد لشخص واحد" },
+      { w: "سرير", c: "أثاث مخصص للنوم" }
+    ];
+
+    function normalizeArabic(str) {
+      return str.replace(/[أإآ]/g, 'ا').trim();
+    }
+
+    // حالة اللعبة الحالية
+    let puzzle = null; // { rows, cols, solutionGrid, userGrid, numGrid, placedWords }
+    let focusPos = null; // { r, c }
+    let activeDir = 'H'; // 'H' أو 'V'
+
+    // --- خوارزمية توليد الكلمات المتقاطعة ---
+    function canPlaceWord(grid, dirGrid, word, r, c, dir, size, mustIntersect) {
+      const dr = dir === 'V' ? 1 : 0;
+      const dc = dir === 'H' ? 1 : 0;
+      const len = word.length;
+
+      if (r < 0 || c < 0 || r + dr * (len - 1) >= size || c + dc * (len - 1) >= size) {
+        return -1;
+      }
+
+      // الخانة التي قبل البداية والتي بعد النهاية يجب أن تكونا فارغتين
+      const prevR = r - dr, prevC = c - dc;
+      if (prevR >= 0 && prevC >= 0 && grid[prevR][prevC] !== null) return -1;
+
+      const nextR = r + dr * len, nextC = c + dc * len;
+      if (nextR < size && nextC < size && grid[nextR][nextC] !== null) return -1;
+
+      let intersections = 0;
+
+      for (let i = 0; i < len; i++) {
+        const cr = r + dr * i;
+        const cc = c + dc * i;
+        const existing = grid[cr][cc];
+
+        if (existing !== null) {
+          if (existing !== word[i]) return -1;
+          if (dirGrid[cr][cc][dir]) return -1; // منع تداخل كلمتين في نفس الاتجاه
+          intersections++;
+        } else {
+          // الجيران العموديون يجب أن يكونوا فارغين لعدم تكوين كلمات عشوائية متلاصقة
+          const n1r = cr + dc, n1c = cc + dr;
+          const n2r = cr - dc, n2c = cc - dr;
+          if (n1r >= 0 && n1r < size && n1c >= 0 && n1c < size && grid[n1r][n1c] !== null) return -1;
+          if (n2r >= 0 && n2r < size && n2c >= 0 && n2c < size && grid[n2r][n2c] !== null) return -1;
+        }
+      }
+
+      if (mustIntersect && intersections === 0) return -1;
+      return intersections;
+    }
+
+    function placeOnGrid(grid, dirGrid, word, r, c, dir) {
+      const dr = dir === 'V' ? 1 : 0;
+      const dc = dir === 'H' ? 1 : 0;
+      for (let i = 0; i < word.length; i++) {
+        const cr = r + dr * i;
+        const cc = c + dc * i;
+        grid[cr][cc] = word[i];
+        dirGrid[cr][cc][dir] = true;
+      }
+    }
+
+    function runSingleGeneration(size, maxWords) {
+      const grid = Array.from({ length: size }, () => Array(size).fill(null));
+      const dirGrid = Array.from({ length: size }, () =>
+        Array.from({ length: size }, () => ({ H: false, V: false }))
+      );
+
+      // تجهيز وخلط القاموس
+      const pool = DICTIONARY.map(item => ({
+        word: normalizeArabic(item.w),
+        clue: item.c
+      })).filter(item => item.word.length <= size - 1);
+
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      const placed = [];
+      const usedWords = new Set();
+
+      // وضع الكلمة الأولى في منتصف الشبكة
+      const firstIdx = pool.findIndex(x => x.word.length >= 4 && x.word.length <= size - 2);
+      const first = pool.splice(firstIdx >= 0 ? firstIdx : 0, 1)[0];
+      const startR = Math.floor(size / 2);
+      const startC = Math.floor((size - first.word.length) / 2);
+      placeOnGrid(grid, dirGrid, first.word, startR, startC, 'H');
+      placed.push({ ...first, r: startR, c: startC, dir: 'H' });
+      usedWords.add(first.word);
+
+      let totalIntersections = 0;
+
+      // عدة جولات لوضع بقية الكلمات المتقاطعة
+      for (let pass = 0; pass < 3 && placed.length < maxWords; pass++) {
+        for (const item of pool) {
+          if (placed.length >= maxWords) break;
+          if (usedWords.has(item.word)) continue;
+
+          const candidates = [];
+          const w = item.word;
+
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              const ch = grid[r][c];
+              if (!ch) continue;
+
+              for (let k = 0; k < w.length; k++) {
+                if (w[k] !== ch) continue;
+
+                // تجربة أفقي
+                const hInter = canPlaceWord(grid, dirGrid, w, r, c - k, 'H', size, true);
+                if (hInter > 0) {
+                  candidates.push({ r, c: c - k, dir: 'H', inter: hInter });
+                }
+
+                // تجربة عمودي
+                const vInter = canPlaceWord(grid, dirGrid, w, r - k, c, 'V', size, true);
+                if (vInter > 0) {
+                  candidates.push({ r: r - k, c, dir: 'V', inter: vInter });
+                }
+              }
+            }
+          }
+
+          if (candidates.length > 0) {
+            // تفضيل المواضع ذات التقاطعات الأكثر مع تنويع عشوائي
+            candidates.sort((a, b) => b.inter - a.inter);
+            const topRange = Math.min(3, candidates.length);
+            const chosen = candidates[Math.floor(Math.random() * topRange)];
+
+            placeOnGrid(grid, dirGrid, w, chosen.r, chosen.c, chosen.dir);
+            placed.push({ ...item, r: chosen.r, c: chosen.c, dir: chosen.dir });
+            usedWords.add(w);
+            totalIntersections += chosen.inter;
+          }
+        }
+      }
+
+      return { grid, placed, score: placed.length * 10 + totalIntersections * 3, totalIntersections };
+    }
+
+    function generateNewGame() {
+      const t0 = performance.now();
+      const size = parseInt(document.getElementById('size-select').value, 10);
+      const maxWords = size === 9 ? 13 : size === 11 ? 18 : 25;
+
+      let best = null;
+      const trials = 30;
+      for (let i = 0; i < trials; i++) {
+        const res = runSingleGeneration(size, maxWords);
+        if (!best || res.score > best.score) best = res;
+      }
+
+      // قص الحواف الفارغة الزائدة لكي تبدو الشبكة متناسقة
+      let minR = size, maxR = 0, minC = size, maxC = 0;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (best.grid[r][c] !== null) {
+            minR = Math.min(minR, r);
+            maxR = Math.max(maxR, r);
+            minC = Math.min(minC, c);
+            maxC = Math.max(maxC, c);
+          }
+        }
+      }
+
+      const rows = maxR - minR + 1;
+      const cols = maxC - minC + 1;
+      const solutionGrid = Array.from({ length: rows }, (_, r) =>
+        Array.from({ length: cols }, (_, c) => best.grid[minR + r][minC + c])
+      );
+      const userGrid = Array.from({ length: rows }, () => Array(cols).fill(''));
+      const numGrid = Array.from({ length: rows }, () => Array(cols).fill(null));
+
+      const placedWords = best.placed.map(p => ({
+        ...p,
+        r: p.r - minR,
+        c: p.c - minC
+      }));
+
+      // ترقيم الخانات بالترتيب (من الأعلى للأسفل ومن اليمين لليسار)
+      let numCounter = 1;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const startsHere = placedWords.filter(p => p.r === r && p.c === c);
+          if (startsHere.length > 0) {
+            numGrid[r][c] = numCounter;
+            startsHere.forEach(p => { p.num = numCounter; });
+            numCounter++;
+          }
+        }
+      }
+
+      puzzle = { rows, cols, solutionGrid, userGrid, numGrid, placedWords };
+      focusPos = { r: placedWords[0].r, c: placedWords[0].c };
+      activeDir = placedWords[0].dir;
+
+      const ms = Math.max(1, Math.round(performance.now() - t0));
+      document.getElementById('gen-stats').textContent =
+        `⚙️ تم التوليد خوارزمياً في ${ms}ms • ${placedWords.length} كلمة • ${best.totalIntersections} تقاطع`;
+
+      renderAll();
+      focusCell(focusPos.r, focusPos.c);
+    }
+
+    // --- التفاعل والواجهة ---
+    function getWordAt(r, c, dir) {
+      return puzzle.placedWords.find(p => {
+        if (p.dir !== dir) return false;
+        if (dir === 'H') return p.r === r && c >= p.c && c < p.c + p.word.length;
+        return p.c === c && r >= p.r && r < p.r + p.word.length;
+      });
+    }
+
+    function getActiveWord() {
+      if (!focusPos) return null;
+      return getWordAt(focusPos.r, focusPos.c, activeDir) ||
+             getWordAt(focusPos.r, focusPos.c, activeDir === 'H' ? 'V' : 'H');
+    }
+
+    function selectCell(r, c, toggleIfSame = true) {
+      if (!puzzle.solutionGrid[r][c]) return;
+
+      const hasH = !!getWordAt(r, c, 'H');
+      const hasV = !!getWordAt(r, c, 'V');
+
+      if (toggleIfSame && focusPos && focusPos.r === r && focusPos.c === c && hasH && hasV) {
+        activeDir = activeDir === 'H' ? 'V' : 'H';
+      } else {
+        if (activeDir === 'H' && !hasH && hasV) activeDir = 'V';
+        if (activeDir === 'V' && !hasV && hasH) activeDir = 'H';
+      }
+
+      focusPos = { r, c };
+      updateHighlights();
+    }
+
+    function focusCell(r, c) {
+      const inp = document.querySelector(`.cell-input[data-r="${r}"][data-c="${c}"]`);
+      if (inp) inp.focus();
+    }
+
+    function moveInDir(r, c, step) {
+      const word = getActiveWord();
+      if (!word) return;
+      const dr = word.dir === 'V' ? step : 0;
+      const dc = word.dir === 'H' ? step : 0;
+      const nr = r + dr, nc = c + dc;
+
+      if (nr >= 0 && nr < puzzle.rows && nc >= 0 && nc < puzzle.cols && puzzle.solutionGrid[nr][nc]) {
+        focusPos = { r: nr, c: nc };
+        focusCell(nr, nc);
+        updateHighlights();
+      }
+    }
+
+    function stepMove(r, c, dr, dc) {
+      let nr = r + dr, nc = c + dc;
+      while (nr >= 0 && nr < puzzle.rows && nc >= 0 && nc < puzzle.cols) {
+        if (puzzle.solutionGrid[nr][nc]) {
+          selectCell(nr, nc, false);
+          focusCell(nr, nc);
+          return;
+        }
+        nr += dr; nc += dc;
+      }
+    }
+
+    function renderAll() {
+      const gridEl = document.getElementById('cw-grid');
+      gridEl.style.gridTemplateColumns = `repeat(${puzzle.cols}, auto)`;
+      gridEl.innerHTML = '';
+
+      for (let r = 0; r < puzzle.rows; r++) {
+        for (let c = 0; c < puzzle.cols; c++) {
+          const cell = document.createElement('div');
+          const sol = puzzle.solutionGrid[r][c];
+          cell.className = 'cw-cell' + (sol ? ' white' : '');
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+
+          if (sol) {
+            if (puzzle.numGrid[r][c] !== null) {
+              const numSpan = document.createElement('span');
+              numSpan.className = 'cell-num';
+              numSpan.textContent = puzzle.numGrid[r][c];
+              cell.appendChild(numSpan);
+            }
+
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.className = 'cell-input';
+            inp.dataset.r = r;
+            inp.dataset.c = c;
+            inp.value = puzzle.userGrid[r][c];
+
+            inp.addEventListener('mousedown', (e) => {
+              // منع تكرار التبديل مع focus
+              e.preventDefault();
+              selectCell(r, c, true);
+              inp.focus();
+            });
+
+            inp.addEventListener('input', (e) => {
+              let val = e.target.value.replace(/[^\u0621-\u064A]/g, '');
+              if (val.length > 1) val = val.slice(-1);
+              e.target.value = val;
+              puzzle.userGrid[r][c] = val;
+              cell.classList.remove('correct', 'wrong');
+              if (val) moveInDir(r, c, 1);
+              updateClueSolvedStates();
+            });
+
+            inp.addEventListener('keydown', (e) => {
+              if (e.key === 'Backspace') {
+                e.preventDefault();
+                if (puzzle.userGrid[r][c]) {
+                  puzzle.userGrid[r][c] = '';
+                  inp.value = '';
+                  cell.classList.remove('correct', 'wrong');
+                } else {
+                  moveInDir(r, c, -1);
+                  const prev = document.querySelector(`.cell-input[data-r="${focusPos.r}"][data-c="${focusPos.c}"]`);
+                  if (prev) {
+                    puzzle.userGrid[focusPos.r][focusPos.c] = '';
+                    prev.value = '';
+                    prev.parentElement.classList.remove('correct', 'wrong');
+                  }
+                }
+                updateClueSolvedStates();
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                stepMove(r, c, 0, 1); // في RTL اليسار هو زيادة العمود
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                stepMove(r, c, 0, -1);
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                stepMove(r, c, -1, 0);
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                stepMove(r, c, 1, 0);
+              } else if (e.key === ' ') {
+                e.preventDefault();
+                selectCell(r, c, true);
+              }
+            });
+
+            cell.appendChild(inp);
+          }
+
+          gridEl.appendChild(cell);
+        }
+      }
+
+      // عرض التلميحات
+      const acrossEl = document.getElementById('across-clues');
+      const downEl = document.getElementById('down-clues');
+      acrossEl.innerHTML = '';
+      downEl.innerHTML = '';
+
+      const sorted = [...puzzle.placedWords].sort((a, b) => a.num - b.num);
+      sorted.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'clue-item';
+        div.dataset.dir = p.dir;
+        div.dataset.num = p.num;
+        div.innerHTML = `<span class="clue-num">${p.num}.</span> ${p.clue} <span style="color:#64748b;font-size:0.78rem">(${p.word.length})</span>`;
+        div.onclick = () => {
+          activeDir = p.dir;
+          focusPos = { r: p.r, c: p.c };
+          focusCell(p.r, p.c);
+          updateHighlights();
+        };
+        if (p.dir === 'H') acrossEl.appendChild(div);
+        else downEl.appendChild(div);
+      });
+
+      updateHighlights();
+      updateClueSolvedStates();
+    }
+
+    function updateHighlights() {
+      document.querySelectorAll('.cw-cell').forEach(el => {
+        el.classList.remove('in-word', 'focused');
+      });
+      document.querySelectorAll('.clue-item').forEach(el => el.classList.remove('active'));
+
+      const word = getActiveWord();
+      const banner = document.getElementById('active-clue-banner');
+
+      if (word) {
+        const dr = word.dir === 'V' ? 1 : 0;
+        const dc = word.dir === 'H' ? 1 : 0;
+        for (let i = 0; i < word.word.length; i++) {
+          const cell = document.querySelector(`.cw-cell[data-r="${word.r + dr * i}"][data-c="${word.c + dc * i}"]`);
+          if (cell) cell.classList.add('in-word');
+        }
+        const clueEl = document.querySelector(`.clue-item[data-dir="${word.dir}"][data-num="${word.num}"]`);
+        if (clueEl) {
+          clueEl.classList.add('active');
+          clueEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+        const dirName = word.dir === 'H' ? 'أفقي' : 'عمودي';
+        banner.textContent = `${word.num} ${dirName}: ${word.clue} (${word.word.length} أحرف)`;
+      }
+
+      if (focusPos) {
+        const fCell = document.querySelector(`.cw-cell[data-r="${focusPos.r}"][data-c="${focusPos.c}"]`);
+        if (fCell) fCell.classList.add('focused');
+      }
+    }
+
+    function updateClueSolvedStates() {
+      puzzle.placedWords.forEach(p => {
+        const dr = p.dir === 'V' ? 1 : 0;
+        const dc = p.dir === 'H' ? 1 : 0;
+        let match = true;
+        for (let i = 0; i < p.word.length; i++) {
+          const u = normalizeArabic(puzzle.userGrid[p.r + dr * i][p.c + dc * i] || '');
+          if (u !== p.word[i]) { match = false; break; }
+        }
+        const clueEl = document.querySelector(`.clue-item[data-dir="${p.dir}"][data-num="${p.num}"]`);
+        if (clueEl) clueEl.classList.toggle('solved', match);
+      });
+    }
+
+    function checkAnswers() {
+      let allFilledAndCorrect = true;
+      for (let r = 0; r < puzzle.rows; r++) {
+        for (let c = 0; c < puzzle.cols; c++) {
+          const sol = puzzle.solutionGrid[r][c];
+          if (!sol) continue;
+          const cell = document.querySelector(`.cw-cell[data-r="${r}"][data-c="${c}"]`);
+          const userVal = normalizeArabic(puzzle.userGrid[r][c] || '');
+          cell.classList.remove('correct', 'wrong');
+
+          if (!userVal) {
+            allFilledAndCorrect = false;
+          } else if (userVal === sol) {
+            cell.classList.add('correct');
+          } else {
+            cell.classList.add('wrong');
+            allFilledAndCorrect = false;
+          }
+        }
+      }
+
+      if (allFilledAndCorrect) {
+        document.getElementById('active-clue-banner').textContent = '🎉 أحسنت! لقد حللت جميع الكلمات المتقاطعة بنجاح!';
+      }
+    }
+
+    function setCellValue(r, c, val) {
+      puzzle.userGrid[r][c] = val;
+      const inp = document.querySelector(`.cell-input[data-r="${r}"][data-c="${c}"]`);
+      if (inp) {
+        inp.value = val;
+        inp.parentElement.classList.remove('wrong');
+        inp.parentElement.classList.add('correct');
+      }
+    }
+
+    function revealLetter() {
+      if (!focusPos) return;
+      const { r, c } = focusPos;
+      if (puzzle.solutionGrid[r][c]) {
+        setCellValue(r, c, puzzle.solutionGrid[r][c]);
+        updateClueSolvedStates();
+      }
+    }
+
+    function revealWord() {
+      const word = getActiveWord();
+      if (!word) return;
+      const dr = word.dir === 'V' ? 1 : 0;
+      const dc = word.dir === 'H' ? 1 : 0;
+      for (let i = 0; i < word.word.length; i++) {
+        setCellValue(word.r + dr * i, word.c + dc * i, word.word[i]);
+      }
+      updateClueSolvedStates();
+    }
+
+    function revealAll() {
+      for (let r = 0; r < puzzle.rows; r++) {
+        for (let c = 0; c < puzzle.cols; c++) {
+          if (puzzle.solutionGrid[r][c]) {
+            setCellValue(r, c, puzzle.solutionGrid[r][c]);
+          }
+        }
+      }
+      updateClueSolvedStates();
+    }
+
+    generateNewGame();
+  </script>
+</body>
+</html>

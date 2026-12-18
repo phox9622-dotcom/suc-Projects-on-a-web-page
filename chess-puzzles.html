@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مبتكر ألغاز الشطرنج — كش مات في نقلة</title>
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --panel-bg: #1e293b;
+      --light-sq: #f0d9b5;
+      --dark-sq: #b58863;
+      --selected-sq: #f6f669;
+      --hint-sq: rgba(56, 189, 248, 0.55);
+      --check-sq: radial-gradient(circle, rgba(239, 68, 68, 0.92) 25%, rgba(239, 68, 68, 0) 75%);
+      --accent: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      user-select: none;
+    }
+
+    header {
+      width: 100%;
+      max-width: 760px;
+      background: var(--panel-bg);
+      padding: 14px 18px;
+      border-radius: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .title {
+      font-size: 1.25rem;
+      font-weight: bold;
+      color: var(--accent);
+    }
+
+    .stats {
+      display: flex;
+      gap: 14px;
+      font-size: 0.92rem;
+    }
+
+    .stats span {
+      color: #4ade80;
+      font-weight: bold;
+    }
+
+    .controls {
+      width: 100%;
+      max-width: 760px;
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    select, button {
+      padding: 9px 15px;
+      border-radius: 8px;
+      border: none;
+      font-size: 0.92rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    select {
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
+    }
+
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      transition: transform 0.12s, opacity 0.2s;
+    }
+
+    button:hover:not(:disabled) {
+      opacity: 0.9;
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #334155;
+      color: #f8fafc;
+    }
+
+    .btn-success {
+      background: #22c55e;
+      color: #052e16;
+    }
+
+    .status-bar {
+      width: 100%;
+      max-width: 500px;
+      background: var(--panel-bg);
+      padding: 10px 16px;
+      border-radius: 10px;
+      text-align: center;
+      font-size: 1rem;
+      margin-bottom: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .msg-win { color: #4ade80; font-weight: bold; }
+    .msg-err { color: #f87171; font-weight: bold; }
+
+    .board-frame {
+      background: #3b2818;
+      padding: 10px;
+      border-radius: 10px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+      direction: ltr;
+    }
+
+    .chessboard {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      width: min(88vw, 480px);
+      height: min(88vw, 480px);
+      border: 2px solid #24180e;
+    }
+
+    .square {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .square.light { background: var(--light-sq); }
+    .square.dark { background: var(--dark-sq); }
+
+    .square.selected { background: var(--selected-sq) !important; }
+    .square.hint-sq::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--hint-sq);
+      pointer-events: none;
+    }
+    .square.in-check { background-image: var(--check-sq) !important; }
+
+    .legal-dot {
+      width: 28%;
+      height: 28%;
+      background: rgba(0, 0, 0, 0.28);
+      border-radius: 50%;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .legal-capture {
+      position: absolute;
+      inset: 4px;
+      border: 4px solid rgba(0, 0, 0, 0.3);
+      border-radius: 50%;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .coord-rank {
+      position: absolute;
+      top: 2px;
+      left: 3px;
+      font-size: 0.65rem;
+      font-weight: bold;
+      pointer-events: none;
+    }
+
+    .coord-file {
+      position: absolute;
+      bottom: 1px;
+      right: 3px;
+      font-size: 0.65rem;
+      font-weight: bold;
+      pointer-events: none;
+    }
+
+    .light .coord-rank, .light .coord-file { color: var(--dark-sq); }
+    .dark .coord-rank, .dark .coord-file { color: var(--light-sq); }
+
+    .piece {
+      font-size: min(9.5vw, 46px);
+      line-height: 1;
+      z-index: 3;
+      pointer-events: none;
+      font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols", serif;
+    }
+
+    .piece.white {
+      color: #ffffff;
+      -webkit-text-stroke: 1.5px #1e293b;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+    }
+
+    .piece.black {
+      color: #111827;
+      -webkit-text-stroke: 0.6px #e2e8f0;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    .gen-info {
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: #94a3b8;
+      text-align: center;
+    }
+
+    /* نافذة الترقية */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: var(--panel-bg);
+      border: 2px solid var(--accent);
+      border-radius: 14px;
+      padding: 20px;
+      text-align: center;
+    }
+    .modal h2 { color: var(--accent); margin-bottom: 12px; font-size: 1.1rem; }
+    .promo-choices { display: flex; gap: 10px; justify-content: center; }
+    .promo-btn {
+      width: 58px; height: 58px; background: #334155;
+      border-radius: 10px; display: flex; align-items: center;
+      justify-content: center; cursor: pointer;
+    }
+    .promo-btn:hover { background: #475569; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="title">🧩 مبتكر ألغاز الشطرنج (مات في 1)</div>
+    <div class="stats">
+      <div>الألغاز المحلولة: <span id="solved-count">0</span></div>
+      <div>السلسلة: <span id="streak-count">0</span> 🔥</div>
+    </div>
+  </header>
+
+  <div class="controls">
+    <select id="difficulty" onchange="newPuzzle()">
+      <option value="easy">سهل (قطع قليلة)</option>
+      <option value="medium" selected>متوسط (متوازن)</option>
+      <option value="hard">صعب (مواقف معقدة)</option>
+    </select>
+    <button onclick="newPuzzle()">ابتكر لغزاً جديداً</button>
+    <button class="btn-secondary" id="hint-btn" onclick="showHint()">تلميح</button>
+    <button class="btn-secondary" id="solve-btn" onclick="revealSolution()">إظهار الحل</button>
+  </div>
+
+  <div class="status-bar" id="status-bar">العب بالأبيض — أوجد كش مات في نقلة واحدة!</div>
+
+  <div class="board-frame">
+    <div class="chessboard" id="chessboard"></div>
+  </div>
+
+  <div class="gen-info" id="gen-info"></div>
+
+  <div class="modal-overlay" id="promo-modal">
+    <div class="modal">
+      <h2>اختر قطعة للترقية</h2>
+      <div class="promo-choices" id="promo-choices"></div>
+    </div>
+  </div>
+
+  <script>
+    const GLYPHS = {
+      K: '♚\uFE0E', Q: '♛\uFE0E', R: '♜\uFE0E', B: '♝\uFE0E', N: '♞\uFE0E', P: '♟\uFE0E',
+      k: '♚\uFE0E', q: '♛\uFE0E', r: '♜\uFE0E', b: '♝\uFE0E', n: '♞\uFE0E', p: '♟\uFE0E'
+    };
+
+    let board = [];
+    let initialPuzzleBoard = [];
+    let solutionMove = null;
+    let selectedSq = null;
+    let legalMovesForSelected = [];
+    let hintSq = null;
+    let puzzleSolved = false;
+    let hintUsed = false;
+    let solvedCount = 0;
+    let streakCount = 0;
+
+    function emptyBoard() {
+      return Array.from({ length: 8 }, () => Array(8).fill(null));
+    }
+
+    function cloneBoard(b) {
+      return b.map(r => r.slice());
+    }
+
+    function colorOf(p) {
+      if (!p) return null;
+      return p === p.toUpperCase() ? 'w' : 'b';
+    }
+
+    function opponent(c) {
+      return c === 'w' ? 'b' : 'w';
+    }
+
+    function inBounds(r, c) {
+      return r >= 0 && r < 8 && c >= 0 && c < 8;
+    }
+
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    // --- محرك قواعد الشطرنج ---
+    function isSquareAttacked(r, c, attackerColor, b) {
+      const pawnDir = attackerColor === 'w' ? 1 : -1;
+      const enemyPawn = attackerColor === 'w' ? 'P' : 'p';
+      for (const dc of [-1, 1]) {
+        const pr = r + pawnDir, pc = c + dc;
+        if (inBounds(pr, pc) && b[pr][pc] === enemyPawn) return true;
+      }
+
+      const enemyKnight = attackerColor === 'w' ? 'N' : 'n';
+      const kD = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+      for (const [dr, dc] of kD) {
+        const nr = r + dr, nc = c + dc;
+        if (inBounds(nr, nc) && b[nr][nc] === enemyKnight) return true;
+      }
+
+      const enemyKing = attackerColor === 'w' ? 'K' : 'k';
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const kr = r + dr, kc = c + dc;
+          if (inBounds(kr, kc) && b[kr][kc] === enemyKing) return true;
+        }
+      }
+
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        let nr = r + dr, nc = c + dc;
+        while (inBounds(nr, nc)) {
+          const p = b[nr][nc];
+          if (p) {
+            if (colorOf(p) === attackerColor && (p.toLowerCase() === 'r' || p.toLowerCase() === 'q')) return true;
+            break;
+          }
+          nr += dr; nc += dc;
+        }
+      }
+
+      for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+        let nr = r + dr, nc = c + dc;
+        while (inBounds(nr, nc)) {
+          const p = b[nr][nc];
+          if (p) {
+            if (colorOf(p) === attackerColor && (p.toLowerCase() === 'b' || p.toLowerCase() === 'q')) return true;
+            break;
+          }
+          nr += dr; nc += dc;
+        }
+      }
+
+      return false;
+    }
+
+    function findKing(color, b) {
+      const target = color === 'w' ? 'K' : 'k';
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (b[r][c] === target) return { r, c };
+        }
+      }
+      return null;
+    }
+
+    function isInCheck(color, b) {
+      const king = findKing(color, b);
+      return king ? isSquareAttacked(king.r, king.c, opponent(color), b) : false;
+    }
+
+    function generatePseudoMoves(b, color) {
+      const moves = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = b[r][c];
+          if (!p || colorOf(p) !== color) continue;
+          const type = p.toLowerCase();
+
+          if (type === 'p') {
+            const dir = color === 'w' ? -1 : 1;
+            const startRow = color === 'w' ? 6 : 1;
+            const promoRow = color === 'w' ? 0 : 7;
+
+            if (inBounds(r + dir, c) && !b[r + dir][c]) {
+              if (r + dir === promoRow) {
+                ['q', 'r', 'b', 'n'].forEach(pr =>
+                  moves.push({ fromR: r, fromC: c, toR: r + dir, toC: c, promo: color === 'w' ? pr.toUpperCase() : pr })
+                );
+              } else {
+                moves.push({ fromR: r, fromC: c, toR: r + dir, toC: c });
+                if (r === startRow && !b[r + 2 * dir][c]) {
+                  moves.push({ fromR: r, fromC: c, toR: r + 2 * dir, toC: c });
+                }
+              }
+            }
+            for (const dc of [-1, 1]) {
+              const nr = r + dir, nc = c + dc;
+              if (inBounds(nr, nc) && b[nr][nc] && colorOf(b[nr][nc]) !== color) {
+                if (nr === promoRow) {
+                  ['q', 'r', 'b', 'n'].forEach(pr =>
+                    moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, promo: color === 'w' ? pr.toUpperCase() : pr })
+                  );
+                } else {
+                  moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+                }
+              }
+            }
+          } else if (type === 'n') {
+            for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+              const nr = r + dr, nc = c + dc;
+              if (inBounds(nr, nc) && colorOf(b[nr][nc]) !== color) {
+                moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+              }
+            }
+          } else if (type === 'b' || type === 'r' || type === 'q') {
+            const dirs = [];
+            if (type === 'b' || type === 'q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+            if (type === 'r' || type === 'q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+            for (const [dr, dc] of dirs) {
+              let nr = r + dr, nc = c + dc;
+              while (inBounds(nr, nc)) {
+                if (!b[nr][nc]) {
+                  moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+                } else {
+                  if (colorOf(b[nr][nc]) !== color) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+                  break;
+                }
+                nr += dr; nc += dc;
+              }
+            }
+          } else if (type === 'k') {
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if (!dr && !dc) continue;
+                const nr = r + dr, nc = c + dc;
+                if (inBounds(nr, nc) && colorOf(b[nr][nc]) !== color) {
+                  moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+                }
+              }
+            }
+          }
+        }
+      }
+      return moves;
+    }
+
+    function applyMove(b, move) {
+      const next = cloneBoard(b);
+      next[move.toR][move.toC] = move.promo ? move.promo : next[move.fromR][move.fromC];
+      next[move.fromR][move.fromC] = null;
+      return next;
+    }
+
+    function getLegalMoves(b, color) {
+      return generatePseudoMoves(b, color).filter(m => !isInCheck(color, applyMove(b, m)));
+    }
+
+    function isCheckmate(b, color) {
+      return isInCheck(color, b) && getLegalMoves(b, color).length === 0;
+    }
+
+    // --- خوارزمية ابتكار الألغاز (Procedural Mate-in-1 Generator) ---
+    function getAttackSquaresTo(kr, kc, pieceType) {
+      const sqs = [];
+      if (pieceType === 'N') {
+        for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+          if (inBounds(kr + dr, kc + dc)) sqs.push({ r: kr + dr, c: kc + dc });
+        }
+      } else {
+        const dirs = [];
+        if (pieceType === 'R' || pieceType === 'Q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+        if (pieceType === 'B' || pieceType === 'Q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+        for (const [dr, dc] of dirs) {
+          let nr = kr + dr, nc = kc + dc;
+          while (inBounds(nr, nc)) {
+            sqs.push({ r: nr, c: nc });
+            nr += dr; nc += dc;
+          }
+        }
+      }
+      return sqs;
+    }
+
+    function buildCandidateMate(difficulty) {
+      const b = emptyBoard();
+
+      // 1. اختيار موقع الملك الأسود (تركيز أكبر على الأطراف والزوايا حسب الصعوبة)
+      const edgeBias = difficulty === 'easy' ? 0.85 : difficulty === 'medium' ? 0.70 : 0.55;
+      let kr, kc;
+      if (Math.random() < edgeBias) {
+        if (Math.random() < 0.5) {
+          kr = pick([0, 7]);
+          kc = randInt(0, 7);
+        } else {
+          kr = randInt(0, 7);
+          kc = pick([0, 7]);
+        }
+      } else {
+        kr = randInt(1, 6);
+        kc = randInt(1, 6);
+      }
+      b[kr][kc] = 'k';
+
+      // 2. وضع الملك الأبيض على مسافة قانونية (>= 2)
+      let wr, wc;
+      for (let t = 0; t < 30; t++) {
+        if (difficulty === 'easy' || Math.random() < 0.5) {
+          wr = Math.max(0, Math.min(7, kr + randInt(-2, 2)));
+          wc = Math.max(0, Math.min(7, kc + randInt(-2, 2)));
+        } else {
+          wr = randInt(0, 7);
+          wc = randInt(0, 7);
+        }
+        if (Math.max(Math.abs(wr - kr), Math.abs(wc - kc)) >= 2) break;
+      }
+      if (Math.max(Math.abs(wr - kr), Math.abs(wc - kc)) < 2) return null;
+      b[wr][wc] = 'K';
+
+      // 3. وضع قطعة مهاجمة أساسية تعطي كش مباشر للملك الأسود
+      const mainType = difficulty === 'easy' ? pick(['Q', 'R']) : pick(['Q', 'R', 'B', 'N']);
+      const attackSqs = getAttackSquaresTo(kr, kc, mainType).filter(s => !b[s.r][s.c]);
+      if (attackSqs.length === 0) return null;
+      const attSq = pick(attackSqs);
+      b[attSq.r][attSq.c] = mainType;
+
+      // 4. إضافة قطع مساعدة بيضاء وسوداء لخلق موقف واقعي
+      const wPool = difficulty === 'easy'
+        ? [pick(['Q', 'R', 'B', 'N'])]
+        : difficulty === 'medium'
+        ? pick([['R', 'B'], ['Q', 'N'], ['B', 'N'], ['R', 'P'], ['Q', 'P']])
+        : pick([['R', 'B', 'N'], ['Q', 'B', 'P'], ['R', 'N', 'P'], ['B', 'N', 'P']]);
+
+      for (const wp of wPool) {
+        for (let t = 0; t < 15; t++) {
+          // 70% في محيط 5×5 حول الملك الأسود لزيادة فرص الكش مات
+          const r = Math.random() < 0.7 ? Math.max(0, Math.min(7, kr + randInt(-2, 2))) : randInt(0, 7);
+          const c = Math.random() < 0.7 ? Math.max(0, Math.min(7, kc + randInt(-2, 2))) : randInt(0, 7);
+          if (wp === 'P' && (r === 0 || r === 7)) continue;
+          if (!b[r][c]) {
+            b[r][c] = wp;
+            break;
+          }
+        }
+      }
+
+      const bCount = difficulty === 'easy' ? randInt(0, 1) : difficulty === 'medium' ? randInt(1, 3) : randInt(2, 4);
+      for (let i = 0; i < bCount; i++) {
+        const bp = pick(['p', 'p', 'n', 'b', 'r']);
+        for (let t = 0; t < 12; t++) {
+          const r = Math.random() < 0.8 ? Math.max(0, Math.min(7, kr + randInt(-2, 2))) : randInt(0, 7);
+          const c = Math.random() < 0.8 ? Math.max(0, Math.min(7, kc + randInt(-2, 2))) : randInt(0, 7);
+          if (bp === 'p' && (r === 0 || r === 7)) continue;
+          if (!b[r][c]) {
+            b[r][c] = bp;
+            break;
+          }
+        }
+      }
+
+      if (!isInCheck('w', b) && isCheckmate(b, 'b')) {
+        return b;
+      }
+      return null;
+    }
+
+    // سحب قطعة بيضاء خطوة للخلف لتكوين اللغز
+    function retractWhiteMove(mateBoard) {
+      const candidates = [];
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = mateBoard[r][c];
+          if (!p || colorOf(p) !== 'w') continue;
+          const type = p.toLowerCase();
+
+          // جمع المربعات التي يمكن أن تكون قد جاءت منها هذه القطعة
+          const origins = [];
+          if (type === 'n') {
+            for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+              if (inBounds(r + dr, c + dc) && !mateBoard[r + dr][c + dc]) {
+                origins.push({ r: r + dr, c: c + dc, isPromo: false });
+              }
+            }
+          } else if (type === 'k') {
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if ((dr || dc) && inBounds(r + dr, c + dc) && !mateBoard[r + dr][c + dc]) {
+                  origins.push({ r: r + dr, c: c + dc, isPromo: false });
+                }
+              }
+            }
+          } else if (type === 'p') {
+            if (inBounds(r + 1, c) && r + 1 < 7 && !mateBoard[r + 1][c]) {
+              origins.push({ r: r + 1, c, isPromo: false });
+            }
+            if (r === 4 && !mateBoard[5][c] && !mateBoard[6][c]) {
+              origins.push({ r: 6, c, isPromo: false });
+            }
+          } else {
+            // Q, R, B
+            const dirs = [];
+            if (type === 'r' || type === 'q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+            if (type === 'b' || type === 'q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+            for (const [dr, dc] of dirs) {
+              let nr = r + dr, nc = c + dc;
+              while (inBounds(nr, nc) && !mateBoard[nr][nc]) {
+                origins.push({ r: nr, c: nc, isPromo: false });
+                nr += dr; nc += dc;
+              }
+            }
+            // احتمال الترقية: قطعة على الصف 0 جاءت من جندي على الصف 1
+            if (r === 0 && !mateBoard[1][c]) {
+              origins.push({ r: 1, c, isPromo: true });
+            }
+          }
+
+          for (const orig of origins) {
+            // حالة 1: نقلة بدون أكل (الأكثر إمتاعاً)
+            const preQuiet = cloneBoard(mateBoard);
+            preQuiet[r][c] = null;
+            preQuiet[orig.r][orig.c] = orig.isPromo ? 'P' : p;
+            candidates.push({ preBoard: preQuiet });
+
+            // حالة 2: نقلة بأكل قطعة سوداء (أحياناً)
+            if (Math.random() < 0.35 && type !== 'k') {
+              const preCap = cloneBoard(mateBoard);
+              preCap[r][c] = (r === 0 || r === 7) ? pick(['n', 'b', 'r']) : pick(['p', 'n', 'b']);
+              preCap[orig.r][orig.c] = orig.isPromo ? 'P' : p;
+              candidates.push({ preBoard: preCap });
+            }
+          }
+        }
+      }
+
+      // خلط المرشحين
+      candidates.sort(() => Math.random() - 0.5);
+
+      let fallback = null;
+      for (const cand of candidates.slice(0, 25)) {
+        const pb = cand.preBoard;
+        const wk = findKing('w', pb);
+        const bk = findKing('b', pb);
+        if (!wk || !bk || Math.max(Math.abs(wk.r - bk.r), Math.abs(wk.c - bk.c)) < 2) continue;
+        if (isInCheck('b', pb)) continue;
+
+        const wMoves = getLegalMoves(pb, 'w');
+        const matingMoves = wMoves.filter(m => isCheckmate(applyMove(pb, m), 'b'));
+
+        if (matingMoves.length === 1) {
+          return { board: pb, solution: matingMoves[0], unique: true };
+        }
+        if (matingMoves.length > 1 && !fallback) {
+          fallback = { board: pb, solution: matingMoves[0], unique: false };
+        }
+      }
+      return fallback;
+    }
+
+    function generateMateInOne(difficulty) {
+      const startTime = performance.now();
+      let fallbackPuzzle = null;
+      let attempts = 0;
+
+      while (attempts < 900 && (performance.now() - startTime) < 220) {
+        attempts++;
+        const mateBoard = buildCandidateMate(difficulty);
+        if (!mateBoard) continue;
+
+        const puzzle = retractWhiteMove(mateBoard);
+        if (!puzzle) continue;
+
+        if (puzzle.unique) {
+          return {
+            ...puzzle,
+            attempts,
+            ms: Math.round(performance.now() - startTime)
+          };
+        }
+        if (!fallbackPuzzle) fallbackPuzzle = puzzle;
+      }
+
+      if (fallbackPuzzle) {
+        return { ...fallbackPuzzle, attempts, ms: Math.round(performance.now() - startTime) };
+      }
+
+      // احتياط نادر جداً في حال لم يتم العثور خلال 220ms
+      const b = emptyBoard();
+      b[0][4] = 'k'; b[2][4] = 'K'; b[3][0] = 'R';
+      return { board: b, solution: { fromR: 3, fromC: 0, toR: 0, toC: 0 }, unique: true, attempts, ms: 1 };
+    }
+
+    // --- منطق اللعب والتفاعل ---
+    function newPuzzle() {
+      const diff = document.getElementById('difficulty').value;
+      const result = generateMateInOne(diff);
+
+      board = cloneBoard(result.board);
+      initialPuzzleBoard = cloneBoard(result.board);
+      solutionMove = result.solution;
+      selectedSq = null;
+      legalMovesForSelected = [];
+      hintSq = null;
+      puzzleSolved = false;
+      hintUsed = false;
+
+      document.getElementById('hint-btn').disabled = false;
+      document.getElementById('solve-btn').disabled = false;
+      document.getElementById('status-bar').innerHTML = 'العب بالأبيض — أوجد <b>كش مات</b> في نقلة واحدة!';
+      document.getElementById('gen-info').textContent =
+        `⚙️ تم ابتكار هذا اللغز خوارزمياً في ${result.ms} ملي ثانية (بعد فحص ${result.attempts} احتمال) — ${result.unique ? 'حل وحيد' : 'أكثر من حل'}`;
+
+      render();
+    }
+
+    function onSquareClick(r, c) {
+      if (puzzleSolved) return;
+
+      const matching = legalMovesForSelected.filter(m => m.toR === r && m.toC === c);
+      if (matching.length > 0) {
+        if (matching.length > 1 && matching[0].promo) {
+          openPromoModal(matching);
+        } else {
+          tryMove(matching[0]);
+        }
+        return;
+      }
+
+      if (board[r][c] && colorOf(board[r][c]) === 'w') {
+        selectedSq = { r, c };
+        legalMovesForSelected = getLegalMoves(board, 'w').filter(m => m.fromR === r && m.fromC === c);
+      } else {
+        selectedSq = null;
+        legalMovesForSelected = [];
+      }
+      render();
+    }
+
+    function openPromoModal(moves) {
+      const container = document.getElementById('promo-choices');
+      container.innerHTML = '';
+      moves.forEach(m => {
+        const btn = document.createElement('div');
+        btn.className = 'promo-btn';
+        btn.innerHTML = `<span class="piece white">${GLYPHS[m.promo]}</span>`;
+        btn.onclick = () => {
+          document.getElementById('promo-modal').classList.remove('show');
+          tryMove(m);
+        };
+        container.appendChild(btn);
+      });
+      document.getElementById('promo-modal').classList.add('show');
+    }
+
+    function tryMove(move) {
+      const nextBoard = applyMove(board, move);
+      board = nextBoard;
+      selectedSq = null;
+      legalMovesForSelected = [];
+      hintSq = null;
+
+      if (isCheckmate(board, 'b')) {
+        puzzleSolved = true;
+        if (!hintUsed) {
+          solvedCount++;
+          streakCount++;
+        } else {
+          solvedCount++;
+        }
+        updateStats();
+        document.getElementById('hint-btn').disabled = true;
+        document.getElementById('solve-btn').disabled = true;
+        document.getElementById('status-bar').innerHTML =
+          '<span class="msg-win">🎉 أحسنت! كش مات في نقلة واحدة!</span>';
+        render();
+      } else {
+        streakCount = 0;
+        updateStats();
+        document.getElementById('status-bar').innerHTML =
+          '<span class="msg-err">❌ نقلة خاطئة! هذه النقلة لا تعطي كش مات، حاول مجدداً.</span>';
+        render();
+        setTimeout(() => {
+          if (!puzzleSolved) {
+            board = cloneBoard(initialPuzzleBoard);
+            document.getElementById('status-bar').innerHTML = 'العب بالأبيض — أوجد <b>كش مات</b> في نقلة واحدة!';
+            render();
+          }
+        }, 850);
+      }
+    }
+
+    function showHint() {
+      if (puzzleSolved || !solutionMove) return;
+      hintUsed = true;
+      streakCount = 0;
+      updateStats();
+      hintSq = { r: solutionMove.fromR, c: solutionMove.fromC };
+      selectedSq = { r: solutionMove.fromR, c: solutionMove.fromC };
+      legalMovesForSelected = getLegalMoves(board, 'w').filter(m => m.fromR === selectedSq.r && m.fromC === selectedSq.c);
+      document.getElementById('status-bar').innerHTML = '💡 تلميح: حرّك القطعة المظللة بالأزرق!';
+      render();
+    }
+
+    function revealSolution() {
+      if (puzzleSolved || !solutionMove) return;
+      hintUsed = true;
+      streakCount = 0;
+      updateStats();
+      board = applyMove(initialPuzzleBoard, solutionMove);
+      puzzleSolved = true;
+      selectedSq = null;
+      legalMovesForSelected = [];
+      hintSq = null;
+      document.getElementById('hint-btn').disabled = true;
+      document.getElementById('solve-btn').disabled = true;
+      document.getElementById('status-bar').innerHTML = '👁️ هذا هو الحل الصحيح (كش مات). اضغط "ابتكر لغزاً جديداً".';
+      render();
+    }
+
+    function updateStats() {
+      document.getElementById('solved-count').textContent = solvedCount;
+      document.getElementById('streak-count').textContent = streakCount;
+    }
+
+    function render() {
+      const boardEl = document.getElementById('chessboard');
+      boardEl.innerHTML = '';
+
+      const bKing = isInCheck('b', board) ? findKing('b', board) : null;
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const sq = document.createElement('div');
+          sq.className = `square ${(r + c) % 2 === 0 ? 'light' : 'dark'}`;
+
+          if (selectedSq && selectedSq.r === r && selectedSq.c === c) sq.classList.add('selected');
+          if (hintSq && hintSq.r === r && hintSq.c === c) sq.classList.add('hint-sq');
+          if (bKing && bKing.r === r && bKing.c === c) sq.classList.add('in-check');
+
+          if (c === 0) {
+            const rankLbl = document.createElement('span');
+            rankLbl.className = 'coord-rank';
+            rankLbl.textContent = 8 - r;
+            sq.appendChild(rankLbl);
+          }
+          if (r === 7) {
+            const fileLbl = document.createElement('span');
+            fileLbl.className = 'coord-file';
+            fileLbl.textContent = 'abcdefgh'[c];
+            sq.appendChild(fileLbl);
+          }
+
+          const piece = board[r][c];
+          if (piece) {
+            const span = document.createElement('span');
+            span.className = `piece ${colorOf(piece) === 'w' ? 'white' : 'black'}`;
+            span.textContent = GLYPHS[piece];
+            sq.appendChild(span);
+          }
+
+          const isTarget = legalMovesForSelected.some(m => m.toR === r && m.toC === c);
+          if (isTarget) {
+            const dot = document.createElement('div');
+            dot.className = piece ? 'legal-capture' : 'legal-dot';
+            sq.appendChild(dot);
+          }
+
+          sq.onclick = () => onSquareClick(r, c);
+          boardEl.appendChild(sq);
+        }
+      }
+    }
+
+    newPuzzle();
+  </script>
+</body>
+</html>

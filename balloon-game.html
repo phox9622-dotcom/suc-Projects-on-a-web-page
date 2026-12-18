@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Balloon Cannon</title>
+<style>
+  :root {
+    color-scheme: dark;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #08121f;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+
+  body {
+    cursor: crosshair;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .hud {
+    position: fixed;
+    pointer-events: none;
+    user-select: none;
+    z-index: 10;
+  }
+
+  .title {
+    position: fixed;
+    top: 16px;
+    left: 18px;
+    pointer-events: none;
+    user-select: none;
+    font-size: clamp(15px, 2.1vw, 24px);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: #f4f8ff;
+    text-shadow: 0 3px 12px rgba(0,0,0,.55);
+  }
+
+  .instructions {
+    position: fixed;
+    left: 18px;
+    bottom: 16px;
+    pointer-events: none;
+    user-select: none;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(5, 11, 20, .62);
+    border: 1px solid rgba(255,255,255,.13);
+    color: #d9e7f5;
+    font-size: clamp(12px, 1.6vw, 16px);
+    line-height: 1.35;
+    backdrop-filter: blur(8px);
+  }
+
+  .instructions b {
+    color: #ffdf75;
+  }
+
+  .stats {
+    position: fixed;
+    top: 16px;
+    right: 18px;
+    pointer-events: none;
+    user-select: none;
+    padding: 9px 13px;
+    border-radius: 12px;
+    background: rgba(5, 11, 20, .62);
+    border: 1px solid rgba(255,255,255,.13);
+    color: #e7f2ff;
+    font-size: clamp(12px, 1.55vw, 15px);
+    text-align: right;
+    backdrop-filter: blur(8px);
+  }
+
+  .stats strong {
+    color: #9fe6ff;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="title">Balloon Cannon</div>
+
+<div class="instructions">
+  Move the mouse to aim the cannon. <b>Click anywhere</b> to fire a projectile.
+</div>
+
+<div class="stats" id="stats">
+  <strong id="score">0</strong> popped &nbsp;·&nbsp; <span id="shots">0</span> shots
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  const scoreEl = document.getElementById("score");
+  const shotsEl = document.getElementById("shots");
+
+  let W = 0;
+  let H = 0;
+  let dpr = 1;
+
+  const cannonPivot = { x: 150, y: 640 };
+  const barrelLength = 100;
+  const muzzleRadius = 11;
+
+  const balloons = [];
+  const projectiles = [];
+  const particles = [];
+
+  let aimAngle = -Math.PI * 0.55;
+  let score = 0;
+  let shots = 0;
+
+  const rand = (min, max) => min + Math.random() * (max - min);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /* ---------- Resize / setup ---------- */
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    cannonPivot.x = clamp(W * 0.22, 100, W - 120);
+    cannonPivot.y = H - 72;
+
+    // Keep balloons in sensible bounds after resizing.
+    for (const b of balloons) {
+      b.baseX = clamp(b.baseX, W * 0.12, W * 0.92);
+      b.baseY = clamp(b.baseY, H * 0.08, H * 0.72);
+    }
+  }
+
+  /* ---------- Balloons ---------- */
+
+  const balloonColors = [
+    "#ff5b6e",
+    "#ffbf4a",
+    "#63d7ff",
+    "#8f6dff",
+    "#76f38c",
+    "#ff82cf",
+    "#ff9c55",
+    "#58e0c1"
+  ];
+
+  function makeBalloon() {
+    const color = balloonColors[Math.floor(Math.random() * balloonColors.length)];
+
+    return {
+      baseX: rand(W * 0.12, W * 0.92),
+      baseY: rand(H * 0.08, H * 0.62),
+      x: 0,
+      y: 0,
+      rx: rand(20, 27),
+      ry: rand(25, 34),
+      phase: rand(0, Math.PI * 2),
+      driftX: rand(9, 22),
+      driftY: rand(8, 17),
+      color,
+      alive: true
+    };
+  }
+
+  function resetBalloon(b) {
+    b.baseX = rand(W * 0.12, W * 0.92);
+    b.baseY = rand(H * 0.08, H * 0.62);
+    b.rx = rand(20, 27);
+    b.ry = rand(25, 34);
+    b.phase = rand(0, Math.PI * 2);
+    b.driftX = rand(9, 22);
+    b.driftY = rand(8, 17);
+    b.color = balloonColors[Math.floor(Math.random() * balloonColors.length)];
+    b.alive = true;
+  }
+
+  function initBalloons() {
+    balloons.length = 0;
+
+    const count = clamp(Math.floor((W * H) / 10500), 10, 20);
+
+    for (let i = 0; i < count; i++) {
+      balloons.push(makeBalloon());
+    }
+  }
+
+  /* ---------- Helpers ---------- */
+
+  function updateAimFromPointer(x, y) {
+    aimAngle = Math.atan2(y - cannonPivot.y, x - cannonPivot.x);
+  }
+
+  function muzzlePoint(angle) {
+    return {
+      x: cannonPivot.x + Math.cos(angle) * barrelLength,
+      y: cannonPivot.y + Math.sin(angle) * barrelLength
+    };
+  }
+
+  /* ---------- Firing ---------- */
+
+  function fire() {
+    shots++;
+
+    const angle = aimAngle;
+    const muzzle = muzzlePoint(angle);
+
+    // Small random spread makes repeated shots feel natural.
+    const spread = rand(-0.018, 0.018);
+    const speed = rand(560, 660);
+    const a = angle + spread;
+
+    projectiles.push({
+      x: muzzle.x,
+      y: muzzle.y,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      radius: 7,
+      trail: []
+    });
+
+    // Muzzle flash.
+    for (let i = 0; i < 10; i++) {
+      const t = rand(0, Math.PI * 2);
+      const d = rand(4, 20);
+
+      particles.push({
+        x: muzzle.x + Math.cos(t) * d,
+        y: muzzle.y + Math.sin(t) * d,
+        vx: Math.cos(t) * rand(30, 80),
+        vy: Math.sin(t) * rand(25, 70),
+        size: rand(1.5, 4),
+        life: rand(0.22, 0.55),
+        color: "#ffd27a"
+      });
+    }
+  }
+
+  /* ---------- Collision ---------- */
+
+  function projectileHitsBalloon(p, b) {
+    const nx = (p.x - b.x) / b.rx;
+    const ny = (p.y - b.y) / b.ry;
+
+    // Expand ellipse slightly so fast projectiles don't tunnel.
+    return nx * nx + ny * ny <= 1.12;
+  }
+
+  /* ---------- Pop effect ---------- */
+
+  function popBalloon(b) {
+    score++;
+    scoreEl.textContent = String(score);
+
+    const burstCount = 24;
+
+    for (let i = 0; i < burstCount; i++) {
+      const angle = rand(0, Math.PI * 2);
+      const distance = rand(3, 22);
+      const speed = rand(50, 170);
+
+      particles.push({
+        x: b.x + Math.cos(angle) * distance,
+        y: b.y + Math.sin(angle) * distance,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - rand(20, 55),
+        size: rand(2, 5.5),
+        life: rand(0.35, 0.9),
+        color: b.color
+      });
+    }
+
+    // A few bright sparkles.
+    for (let i = 0; i < 8; i++) {
+      const angle = rand(0, Math.PI * 2);
+      particles.push({
+        x: b.x,
+        y: b.y,
+        vx: Math.cos(angle) * rand(90, 220),
+        vy: Math.sin(angle) * rand(80, 180),
+        size: rand(1.5, 3),
+        life: rand(0.25, 0.7),
+        color: "#fff6c9"
+      });
+    }
+
+    resetBalloon(b);
+  }
+
+  /* ---------- Drawing ---------- */
+
+  function drawBackground(time) {
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#102b49");
+    sky.addColorStop(0.55, "#2f6d9d");
+    sky.addColorStop(1, "#8dc4df");
+
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // Soft distant clouds.
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+
+    const cloudPositions = [
+      [W * 0.12, H * 0.22, 90],
+      [W * 0.48, H * 0.13, 130],
+      [W * 0.78, H * 0.28, 100],
+      [W * 0.3, H * 0.46, 75]
+    ];
+
+    for (const [cx, cy, size] of cloudPositions) {
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.sin(time * 0.15) * 8, cy, size, size * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Ground.
+    const ground = ctx.createLinearGradient(0, H - 90, 0, H);
+    ground.addColorStop(0, "#315b45");
+    ground.addColorStop(1, "#182c22");
+
+    ctx.fillStyle = ground;
+    ctx.beginPath();
+    ctx.moveTo(0, H - 60);
+    ctx.quadraticCurveTo(W * 0.35, H - 100, W * 0.55, H - 66);
+    ctx.quadraticCurveTo(W * 0.8, H - 42, W, H - 72);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+
+    // Distant hills.
+    ctx.fillStyle = "#244d3b";
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(0, H - 86);
+    ctx.quadraticCurveTo(W * 0.22, H - 150, W * 0.5, H - 95);
+    ctx.quadraticCurveTo(W * 0.72, H - 140, W, H - 88);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.globalAlpha = 1;
+  }
+
+  function drawBalloon(b) {
+    // String.
+    ctx.strokeStyle = "rgba(255,255,255,.42)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y + b.ry * 0.86);
+    ctx.bezierCurveTo(
+      b.x + Math.sin(b.phase) * 8,
+      b.y + b.ry + 18,
+      b.x - Math.sin(b.phase) * 10,
+      b.y + b.ry + 35,
+      b.x + Math.sin(b.phase * 0.7) * 5,
+      b.y + b.ry + 52
+    );
+    ctx.stroke();
+
+    // Balloon body.
+    const g = ctx.createRadialGradient(
+      b.x - b.rx * 0.35,
+      b.y - b.ry * 0.42,
+      2,
+      b.x,
+      b.y,
+      Math.max(b.rx, b.ry) * 1.15
+    );
+
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.16, b.color);
+    g.addColorStop(0.72, b.color);
+    g.addColorStop(1, "rgba(25, 20, 40, .65)");
+
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.y, b.rx, b.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Knot.
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    ctx.beginPath();
+    ctx.moveTo(b.x - 4, b.y + b.ry * 0.93);
+    ctx.lineTo(b.x + 4, b.y + b.ry * 0.93);
+    ctx.lineTo(b.x, b.y + b.ry * 1.08);
+    ctx.closePath();
+    ctx.fill();
+
+    // Highlight.
+    ctx.fillStyle = "rgba(255,255,255,.58)";
+    ctx.beginPath();
+    ctx.ellipse(
+      b.x - b.rx * 0.34,
+      b.y - b.ry * 0.36,
+      b.rx * 0.2,
+      b.ry * 0.25,
+      -0.4,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+
+  function drawCannon(angle) {
+    const x = cannonPivot.x;
+    const y = cannonPivot.y;
+
+    // Shadow.
+    ctx.fillStyle = "rgba(0,0,0,.25)";
+    ctx.beginPath();
+    ctx.ellipse(x + 8, y + 14, 62, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Barrel.
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    const barrelGrad = ctx.createLinearGradient(0, -15, 0, 17);
+    barrelGrad.addColorStop(0, "#8c9aa5");
+    barrelGrad.addColorStop(0.45, "#3e4b55");
+    barrelGrad.addColorStop(1, "#202a31");
+
+    ctx.fillStyle = barrelGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, -16);
+    ctx.lineTo(barrelLength + 6, -12);
+    ctx.lineTo(barrelLength + 10, -2);
+    ctx.lineTo(barrelLength + 10, 8);
+    ctx.lineTo(barrelLength + 6, 15);
+    ctx.lineTo(0, 18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Barrel rim.
+    ctx.fillStyle = "#b5c1ca";
+    ctx.beginPath();
+    ctx.ellipse(barrelLength + 8, 2, 10, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#25323d";
+    ctx.beginPath();
+    ctx.ellipse(barrelLength + 7, 2, 6, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Band details.
+    ctx.strokeStyle = "rgba(255,255,255,.16)";
+    ctx.lineWidth = 2;
+    for (const bx of [24, 52, 78]) {
+      ctx.beginPath();
+      ctx.moveTo(bx, -14);
+      ctx.lineTo(bx + 3, 15);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+
+    // Cannon body/base.
+    const baseGrad = ctx.createRadialGradient(x - 16, y - 12, 8, x, y, 52);
+    baseGrad.addColorStop(0, "#9cabb5");
+    baseGrad.addColorStop(0.55, "#43535e");
+    baseGrad.addColorStop(1, "#182329");
+
+    ctx.fillStyle = baseGrad;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 8, 42, 27, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wheel.
+    ctx.fillStyle = "#11191f";
+    ctx.beginPath();
+    ctx.arc(x - 30, y + 22, 23, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#687b86";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(x - 30, y + 24, 14, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Pivot hub.
+    ctx.fillStyle = "#c3d2db";
+    ctx.beginPath();
+    ctx.arc(x, y, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#283842";
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawProjectile(p) {
+    // Trail.
+    for (let i = 0; i < p.trail.length; i++) {
+      const t = p.trail[i];
+      const alpha = (i / p.trail.length) * 0.5;
+
+      ctx.fillStyle = `rgba(255, 222, 120, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, p.radius * (0.25 + i / p.trail.length), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Glow.
+    const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius * 3);
+    glow.addColorStop(0, "rgba(255,239,164,.9)");
+    glow.addColorStop(0.4, "rgba(255,174,74,.45)");
+    glow.addColorStop(1, "rgba(255,140,50,0)");
+
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius * 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Core.
+    ctx.fillStyle = "#fff4c2";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255,255,240,.8)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(p.x - p.radius * 0.3, p.y - p.radius * 0.35, p.radius * 0.45, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  function drawParticles() {
+    for (const pt of particles) {
+      const alpha = clamp(pt.life / 0.9, 0, 1);
+
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.globalAlpha = 1;
+  }
+
+  function drawAimGuide() {
+    // A faint dashed line from the muzzle toward the mouse.
+    const muzzle = muzzlePoint(aimAngle);
+
+    ctx.save();
+    ctx.setLineDash([7, 10]);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(255,240,180,.28)";
+
+    ctx.beginPath();
+    ctx.moveTo(muzzle.x, muzzle.y);
+    ctx.lineTo(
+      muzzle.x + Math.cos(aimAngle) * 220,
+      muzzle.y + Math.sin(aimAngle) * 220
+    );
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /* ---------- Main loop ---------- */
+
+  let lastTime = performance.now();
+
+  function update(dt, time) {
+    // Update balloons.
+    for (const b of balloons) {
+      b.x = b.baseX + Math.sin(time * 0.7 + b.phase) * b.driftX;
+      b.y = b.baseY + Math.cos(time * 0.55 + b.phase) * b.driftY;
+
+      // If a balloon drifts outside the play area, recycle it.
+      if (b.x < 30 || b.x > W - 25 || b.y < 20 || b.y > H * 0.78) {
+        resetBalloon(b);
+        b.x = b.baseX;
+        b.y = b.baseY;
+      }
+    }
+
+    // Update projectiles.
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+
+      p.trail.push({ x: p.x, y: p.y });
+      if (p.trail.length > 10) p.trail.shift();
+
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      let hit = false;
+
+      for (const b of balloons) {
+        if (!b.alive) continue;
+
+        // Check current point and the previous point for tunneling.
+        if (projectileHitsBalloon(p, b)) {
+          popBalloon(b);
+          hit = true;
+          break;
+        }
+      }
+
+      if (hit || p.x < -40 || p.x > W + 50 || p.y < -60 || p.y > H + 80) {
+        projectiles.splice(i, 1);
+      }
+    }
+
+    // Update particles.
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+
+      if (pt.life <= 0) {
+        particles.splice(i, 1);
+      }
+    }
+  }
+
+  function draw(time) {
+    drawBackground(time);
+    drawAimGuide();
+
+    for (const b of balloons) {
+      drawBalloon(b);
+    }
+
+    drawCannon(aimAngle);
+
+    for (const p of projectiles) {
+      drawProjectile(p);
+    }
+
+    drawParticles();
+  }
+
+  function loop() {
+    const now = performance.now();
+    const dt = Math.min((now - lastTime) / 1000, 0.035);
+    lastTime = now;
+
+    update(dt, now * 0.001);
+    draw(now * 0.001);
+
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- Pointer interaction ---------- */
+
+  function pointerToCanvas(event) {
+    // Since the canvas covers the viewport and is scaled by dpr,
+    // client coordinates correspond to logical drawing coordinates.
+    return {
+      x: event.clientX,
+      y: event.clientY
+    };
+  }
+
+  window.addEventListener("mousemove", (event) => {
+    const p = pointerToCanvas(event);
+    updateAimFromPointer(p.x, p.y);
+  });
+
+  // Touch devices can also aim by dragging.
+  window.addEventListener("touchmove", (event) => {
+    if (!event.touches || !event.touches[0]) return;
+    const t = event.touches[0];
+    updateAimFromPointer(t.clientX, t.clientY);
+  }, { passive: true });
+
+  window.addEventListener("click", () => {
+    fire();
+  });
+
+  /* ---------- Start ---------- */
+
+  resize();
+  initBalloons();
+  loop();
+
+  // Resize handling.
+  window.addEventListener("resize", () => {
+    resize();
+    initBalloons();
+  });
+})();
+</script>
+</body>
+</html>
+

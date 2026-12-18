@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>لعبة سيارة السباق</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1a2e1a;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* لوحة المعلومات العلوية */
+    .hud {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+      z-index: 10;
+      width: calc(100% - 24px);
+      max-width: 720px;
+      pointer-events: none;
+    }
+
+    .stat-box {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 14px;
+      text-align: center;
+      min-width: 105px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 2px;
+    }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+
+    .stat-value.speed {
+      color: #38bdf8;
+    }
+
+    .stat-value.lap {
+      color: #facc15;
+    }
+
+    .sound-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #f8fafc;
+      padding: 8px 14px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    .sound-btn:hover {
+      background: rgba(30, 41, 59, 0.95);
+    }
+
+    .sound-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* رسالة الإرشاد */
+    .hint {
+      position: fixed;
+      top: 90px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.82);
+      color: #e2e8f0;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      z-index: 10;
+      white-space: nowrap;
+      transition: opacity 0.6s ease;
+      pointer-events: none;
+    }
+
+    .hint.hidden {
+      opacity: 0;
+    }
+
+    /* أزرار التحكم باللمس / الماوس */
+    .controls {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .ctrl-group {
+      display: flex;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .ctrl-btn {
+      width: 64px;
+      height: 64px;
+      border-radius: 18px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(6px);
+      color: #ffffff;
+      font-size: 22px;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+      transition: transform 0.08s, background 0.15s;
+    }
+
+    .ctrl-btn small {
+      font-size: 10px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+
+    .ctrl-btn.active,
+    .ctrl-btn:active {
+      transform: scale(0.92);
+      background: rgba(56, 189, 248, 0.45);
+      border-color: #38bdf8;
+    }
+
+    .ctrl-btn.gas {
+      background: rgba(22, 163, 74, 0.65);
+      border-color: rgba(74, 222, 128, 0.5);
+      height: 76px;
+    }
+
+    .ctrl-btn.brake {
+      background: rgba(220, 38, 38, 0.6);
+      border-color: rgba(248, 113, 113, 0.5);
+    }
+
+    .ctrl-btn.turbo {
+      background: rgba(234, 88, 12, 0.7);
+      border-color: rgba(251, 146, 60, 0.6);
+    }
+
+    @media (max-width: 600px) {
+      .stat-box {
+        min-width: 82px;
+        padding: 6px 10px;
+      }
+      .stat-value {
+        font-size: 16px;
+      }
+      .ctrl-btn {
+        width: 56px;
+        height: 56px;
+        font-size: 18px;
+      }
+      .ctrl-btn.gas {
+        height: 68px;
+      }
+      .hint {
+        font-size: 11px;
+        top: 84px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="hud">
+    <div class="stat-box">
+      <div class="stat-label">السرعة</div>
+      <div class="stat-value speed"><span id="speedVal">0</span> <small style="font-size:12px">كم/س</small></div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">اللفة</div>
+      <div class="stat-value lap" id="lapVal">1</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">المسافة</div>
+      <div class="stat-value" id="distVal">0 م</div>
+    </div>
+    <button class="sound-btn" id="soundBtn">🔇 الصوت</button>
+  </div>
+
+  <div class="hint" id="hint">
+    استخدم الأسهم ⬆️⬇️⬅️➡️ أو WASD للقيادة — و Space للتيربو 🔥
+  </div>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="controls">
+    <!-- أزرار التوجيه -->
+    <div class="ctrl-group">
+      <button class="ctrl-btn" data-key="ArrowRight">➡️<small>يمين</small></button>
+      <button class="ctrl-btn" data-key="ArrowLeft">⬅️<small>يسار</small></button>
+    </div>
+
+    <!-- أزرار السرعة -->
+    <div class="ctrl-group">
+      <button class="ctrl-btn brake" data-key="ArrowDown">🛑<small>فرامل</small></button>
+      <button class="ctrl-btn turbo" data-key="Space">🔥<small>تيربو</small></button>
+      <button class="ctrl-btn gas" data-key="ArrowUp">⬆️<small>بنزين</small></button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const speedEl = document.getElementById('speedVal');
+    const lapEl = document.getElementById('lapVal');
+    const distEl = document.getElementById('distVal');
+    const hintEl = document.getElementById('hint');
+    const soundBtn = document.getElementById('soundBtn');
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = window.devicePixelRatio || 1;
+
+    function resize() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // حالة المفاتيح
+    const keys = {
+      ArrowUp: false,
+      ArrowDown: false,
+      ArrowLeft: false,
+      ArrowRight: false,
+      KeyW: false,
+      KeyS: false,
+      KeyA: false,
+      KeyD: false,
+      Space: false
+    };
+
+    let hasStarted = false;
+    function hideHint() {
+      if (!hasStarted) {
+        hasStarted = true;
+        setTimeout(() => hintEl.classList.add('hidden'), 2000);
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code in keys) {
+        e.preventDefault();
+        keys[e.code] = true;
+        hideHint();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code in keys) {
+        keys[e.code] = false;
+      }
+    });
+
+    // ربط أزرار الشاشة (لمس وماوس)
+    document.querySelectorAll('.ctrl-btn').forEach((btn) => {
+      const key = btn.dataset.key;
+      const press = (e) => {
+        e.preventDefault();
+        keys[key] = true;
+        btn.classList.add('active');
+        hideHint();
+      };
+      const release = (e) => {
+        e.preventDefault();
+        keys[key] = false;
+        btn.classList.remove('active');
+      };
+      btn.addEventListener('mousedown', press);
+      btn.addEventListener('mouseup', release);
+      btn.addEventListener('mouseleave', release);
+      btn.addEventListener('touchstart', press, { passive: false });
+      btn.addEventListener('touchend', release, { passive: false });
+      btn.addEventListener('touchcancel', release, { passive: false });
+    });
+
+    // صوت محرك بسيط عبر Web Audio API
+    let audioCtx = null;
+    let osc = null;
+    let gainNode = null;
+    let soundEnabled = false;
+
+    function toggleSound() {
+      if (!audioCtx) {
+        try {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContext();
+          osc = audioCtx.createOscillator();
+          gainNode = audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.value = 55;
+          gainNode.gain.value = 0;
+          osc.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          osc.start();
+        } catch (err) {
+          return;
+        }
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? '🔊 الصوت' : '🔇 الصوت';
+      if (!soundEnabled && gainNode) {
+        gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+      }
+    }
+    soundBtn.addEventListener('click', toggleSound);
+
+    // خصائص الطريق والسيارة
+    const LAP_LENGTH = 12000;
+    const SEG_LEN = 40;
+
+    let distance = 0;
+    let speed = 0;
+    let carWorldX = 0;
+    let carAngle = 0;
+    let wheelSteer = 0;
+    let particles = [];
+
+    // دالة مسار الممر (منعطفات ناعمة مستمرة)
+    function trackX(d) {
+      return Math.sin(d * 0.00085) * 210 + Math.sin(d * 0.00035) * 140;
+    }
+
+    // إنشاء جزيئات الدخان/العشب
+    function spawnParticle(x, y, color, size, vx, vy, life) {
+      particles.push({ x, y, color, size, vx, vy, life, maxLife: life });
+    }
+
+    // رسم سيارة سباق كبيرة وواضحة جداً بتفاصيل دقيقة
+    function drawCar(cx, cy, carW, carH, angle, steer, isBraking, isTurbo, speedRatio) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      const hw = carW / 2;
+      const hh = carH / 2;
+
+      // 1. ظل السيارة على الأسفلت
+      ctx.save();
+      ctx.translate(6, 10);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.roundRect(-hw - 2, -hh - 2, carW + 4, carH + 4, 24);
+      ctx.fill();
+      ctx.restore();
+
+      // 2. أضواء أمامية ساطعة على الطريق
+      const beamGrad = ctx.createLinearGradient(0, -hh, 0, -hh - carH * 1.15);
+      beamGrad.addColorStop(0, 'rgba(254, 249, 195, 0.36)');
+      beamGrad.addColorStop(1, 'rgba(254, 249, 195, 0)');
+      ctx.fillStyle = beamGrad;
+      // ضوء أيسر
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.65, -hh + 8);
+      ctx.lineTo(-hw * 1.35, -hh - carH * 1.1);
+      ctx.lineTo(-hw * 0.1, -hh - carH * 1.1);
+      ctx.closePath();
+      ctx.fill();
+      // ضوء أيمن
+      ctx.beginPath();
+      ctx.moveTo(hw * 0.65, -hh + 8);
+      ctx.lineTo(hw * 0.1, -hh - carH * 1.1);
+      ctx.lineTo(hw * 1.35, -hh - carH * 1.1);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3. لهب التيربو من العادم الخلفي
+      if (isTurbo && speedRatio > 0.2) {
+        const flameLen = (28 + Math.random() * 24) * (0.7 + speedRatio * 0.5);
+        [-hw * 0.42, hw * 0.42].forEach((exX) => {
+          const fGrad = ctx.createLinearGradient(exX, hh - 2, exX, hh + flameLen);
+          fGrad.addColorStop(0, '#ffffff');
+          fGrad.addColorStop(0.25, '#38bdf8');
+          fGrad.addColorStop(0.65, '#f97316');
+          fGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+          ctx.fillStyle = fGrad;
+          ctx.beginPath();
+          ctx.moveTo(exX - 6, hh - 2);
+          ctx.lineTo(exX + 6, hh - 2);
+          ctx.lineTo(exX, hh + flameLen);
+          ctx.closePath();
+          ctx.fill();
+        });
+      }
+
+      // 4. العجلات الأربع (الأمامية تلتف مع التوجيه)
+      const wheelW = carW * 0.19;
+      const wheelH = carH * 0.20;
+      function drawWheel(wx, wy, rot) {
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.rotate(rot);
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(-wheelW / 2, -wheelH / 2, wheelW, wheelH, 5);
+        ctx.fill();
+        // لمعة الإطار
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-wheelW * 0.2, -wheelH * 0.38, wheelW * 0.4, wheelH * 0.76);
+        ctx.restore();
+      }
+      drawWheel(-hw - 3, -hh * 0.56, steer * 0.48); // أمامي يسار
+      drawWheel(hw + 3, -hh * 0.56, steer * 0.48);  // أمامي يمين
+      drawWheel(-hw - 4, hh * 0.56, 0);             // خلفي يسار
+      drawWheel(hw + 4, hh * 0.56, 0);              // خلفي يمين
+
+      // 5. الجناح الأمامي (Splitter)
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(-hw + 4, -hh - 4, carW - 8, 18, 8);
+      ctx.fill();
+
+      // 6. جسم السيارة الرئيسي (أحمر رياضي لامع)
+      const bodyGrad = ctx.createLinearGradient(-hw, 0, hw, 0);
+      bodyGrad.addColorStop(0, '#991b1b');
+      bodyGrad.addColorStop(0.22, '#ef4444');
+      bodyGrad.addColorStop(0.5, '#f87171');
+      bodyGrad.addColorStop(0.78, '#ef4444');
+      bodyGrad.addColorStop(1, '#7f1d1d');
+
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 10, -hh + 10);
+      ctx.quadraticCurveTo(0, -hh - 6, hw - 10, -hh + 10);
+      ctx.quadraticCurveTo(hw + 4, -hh * 0.35, hw, hh * 0.55);
+      ctx.quadraticCurveTo(hw, hh, hw - 12, hh);
+      ctx.lineTo(-hw + 12, hh);
+      ctx.quadraticCurveTo(-hw, hh, -hw, hh * 0.55);
+      ctx.quadraticCurveTo(-hw - 4, -hh * 0.35, -hw + 10, -hh + 10);
+      ctx.closePath();
+      ctx.fill();
+
+      // خطا السباق البيضاوان في المنتصف
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+      const stripeW = carW * 0.085;
+      const stripeGap = carW * 0.05;
+      ctx.fillRect(-stripeGap - stripeW, -hh + 6, stripeW, carH - 12);
+      ctx.fillRect(stripeGap, -hh + 6, stripeW, carH - 12);
+
+      // فتحات تهوية غطاء المحرك
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(-hw * 0.48, -hh * 0.68, hw * 0.28, hh * 0.2, 4);
+      ctx.roundRect(hw * 0.20, -hh * 0.68, hw * 0.28, hh * 0.2, 4);
+      ctx.fill();
+
+      // 7. المرايا الجانبية
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.roundRect(-hw - 9, -hh * 0.22, 11, 7, 3);
+      ctx.roundRect(hw - 2, -hh * 0.22, 11, 7, 3);
+      ctx.fill();
+
+      // 8. الزجاج الأمامي والمقصورة (سقف داكن بلمعة زجاجية)
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.66, -hh * 0.32);
+      ctx.quadraticCurveTo(0, -hh * 0.46, hw * 0.66, -hh * 0.32);
+      ctx.lineTo(hw * 0.56, hh * 0.45);
+      ctx.quadraticCurveTo(0, hh * 0.56, -hw * 0.56, hh * 0.45);
+      ctx.closePath();
+      ctx.fill();
+
+      // سقف السيارة الأحمر وسط الزجاج
+      ctx.fillStyle = '#b91c1c';
+      ctx.beginPath();
+      ctx.roundRect(-hw * 0.46, -hh * 0.06, hw * 0.92, hh * 0.36, 8);
+      ctx.fill();
+
+      // لمعة الزجاج الأمامي
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.52, -hh * 0.28);
+      ctx.lineTo(hw * 0.15, -hh * 0.34);
+      ctx.lineTo(-hw * 0.1, -hh * 0.1);
+      ctx.lineTo(-hw * 0.48, -hh * 0.1);
+      ctx.closePath();
+      ctx.fill();
+
+      // 9. المصابيح الأمامية LED
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.ellipse(-hw * 0.62, -hh + 11, 7, 4, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(hw * 0.62, -hh + 11, 7, 4, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 10. الجناح الخلفي (Spoiler)
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(-hw - 3, hh * 0.72, carW + 6, 15, 4);
+      ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-hw - 3, hh * 0.72, 6, 15);
+      ctx.fillRect(hw - 3, hh * 0.72, 6, 15);
+
+      // 11. أضواء الفرامل الخلفية
+      ctx.fillStyle = isBraking ? '#ff1e1e' : '#991b1b';
+      if (isBraking) {
+        ctx.shadowColor = '#ff0000';
+        ctx.shadowBlur = 16;
+      }
+      ctx.beginPath();
+      ctx.roundRect(-hw * 0.78, hh - 7, hw * 0.45, 5, 2);
+      ctx.roundRect(hw * 0.33, hh - 7, hw * 0.45, 5, 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.restore();
+    }
+
+    // حلقة اللعبة الرئيسية
+    let lastTime = performance.now();
+
+    function loop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      const accelInput = keys.ArrowUp || keys.KeyW;
+      const brakeInput = keys.ArrowDown || keys.KeyS;
+      const leftInput = keys.ArrowLeft || keys.KeyA;
+      const rightInput = keys.ArrowRight || keys.KeyD;
+      const turboInput = keys.Space;
+
+      const roadHalfWidth = Math.min(width * 0.28, 220);
+      const carW = Math.max(76, Math.min(roadHalfWidth * 0.50, 108));
+      const carH = carW * 1.92;
+      const carScreenY = height * 0.72;
+
+      // التحقق هل السيارة على العشب
+      const roadCenterAtCar = trackX(distance);
+      const offRoadDist = Math.abs(carWorldX - roadCenterAtCar);
+      const onGrass = offRoadDist > roadHalfWidth - carW * 0.25;
+
+      // حساب السرعة القصوى والتسارع
+      const maxSpeed = onGrass ? 480 : (turboInput ? 1280 : 920);
+      const accelRate = turboInput ? 850 : 520;
+
+      if (accelInput || turboInput) {
+        speed += accelRate * dt;
+      } else if (brakeInput) {
+        speed -= 950 * dt;
+      } else {
+        speed -= 240 * dt; // تباطؤ طبيعي
+      }
+
+      if (onGrass && speed > maxSpeed) {
+        speed -= 650 * dt;
+      }
+      speed = Math.max(0, Math.min(speed, maxSpeed));
+
+      // التوجيه
+      let steerDir = 0;
+      if (leftInput) steerDir -= 1;
+      if (rightInput) steerDir += 1;
+
+      wheelSteer += (steerDir - wheelSteer) * Math.min(1, dt * 12);
+
+      const steerStrength = speed > 20 ? 1.85 : 0;
+      if (steerDir !== 0) {
+        carAngle += steerDir * steerStrength * dt;
+      } else {
+        // عودة تدريجية للاستقامة
+        carAngle *= Math.max(0, 1 - 5.5 * dt);
+      }
+      carAngle = Math.max(-0.55, Math.min(0.55, carAngle));
+
+      // تحديث الموقع
+      distance += Math.cos(carAngle) * speed * dt;
+      carWorldX += Math.sin(carAngle) * speed * dt;
+
+      // حدود الحاجز الخارجي للمضمار حتى لا تخرج السيارة من الشاشة
+      const maxOffset = roadHalfWidth + 68;
+      const newCenter = trackX(distance);
+      if (carWorldX < newCenter - maxOffset) {
+        carWorldX = newCenter - maxOffset;
+        carAngle = Math.max(0, carAngle);
+        speed *= 0.96;
+      } else if (carWorldX > newCenter + maxOffset) {
+        carWorldX = newCenter + maxOffset;
+        carAngle = Math.min(0, carAngle);
+        speed *= 0.96;
+      }
+
+      // جزيئات العشب أو الانزلاق
+      const screenCenter = width / 2;
+      const cameraX = newCenter;
+      const carScreenX = screenCenter + (carWorldX - cameraX);
+
+      if (onGrass && speed > 140) {
+        for (let i = 0; i < 2; i++) {
+          spawnParticle(
+            carScreenX + (Math.random() - 0.5) * carW * 0.8,
+            carScreenY + carH * 0.42,
+            Math.random() > 0.4 ? '#4ade80' : '#78350f',
+            4 + Math.random() * 5,
+            (Math.random() - 0.5) * 80,
+            120 + Math.random() * 140,
+            0.35
+          );
+        }
+      } else if (Math.abs(carAngle) > 0.34 && speed > 550) {
+        spawnParticle(
+          carScreenX + (Math.random() - 0.5) * carW * 0.7,
+          carScreenY + carH * 0.42,
+          'rgba(226, 232, 240, 0.5)',
+          6 + Math.random() * 6,
+          (Math.random() - 0.5) * 40,
+          160,
+          0.4
+        );
+      }
+
+      // تحديث الصوت
+      if (soundEnabled && osc && gainNode && audioCtx) {
+        const pitch = 48 + (speed / 1280) * 145 + (turboInput && speed > 100 ? 28 : 0);
+        osc.frequency.setTargetAtTime(pitch, audioCtx.currentTime, 0.06);
+        gainNode.gain.setTargetAtTime(speed > 5 ? 0.065 : 0.02, audioCtx.currentTime, 0.08);
+      }
+
+      // ================= الرسم =================
+      ctx.clearRect(0, 0, width, height);
+
+      // حساب مدى الطريق الظاهر على الشاشة
+      const dStart = Math.floor((distance - (height - carScreenY)) / SEG_LEN) * SEG_LEN - SEG_LEN;
+      const dEnd = Math.ceil((distance + carScreenY) / SEG_LEN) * SEG_LEN + SEG_LEN;
+
+      // 1. رسم العشب المخطط (يعطي إحساساً قوياً بالسرعة)
+      for (let d = dStart; d < dEnd; d += SEG_LEN) {
+        const dNext = d + SEG_LEN;
+        const y1 = carScreenY - (d - distance);
+        const y2 = carScreenY - (dNext - distance);
+        const segIndex = Math.round(d / SEG_LEN);
+
+        ctx.fillStyle = (segIndex % 2 === 0) ? '#256035' : '#2d6e3f';
+        ctx.fillRect(0, y2, width, y1 - y2 + 1);
+      }
+
+      // 2. رسم الطريق، الأرصفة الحمراء والبيضاء، والخطوط
+      const curbWidth = 18;
+      for (let d = dStart; d < dEnd; d += SEG_LEN) {
+        const dNext = d + SEG_LEN;
+        const y1 = carScreenY - (d - distance);
+        const y2 = carScreenY - (dNext - distance);
+        const x1 = screenCenter + (trackX(d) - cameraX);
+        const x2 = screenCenter + (trackX(dNext) - cameraX);
+        const segIndex = Math.round(d / SEG_LEN);
+        const isEven = (segIndex % 2 === 0);
+
+        // الرصيف الأيسر والأيمن (أحمر وأبيض)
+        ctx.fillStyle = isEven ? '#e11d48' : '#f8fafc';
+        // رصيف أيسر
+        ctx.beginPath();
+        ctx.moveTo(x1 - roadHalfWidth - curbWidth, y1 + 1);
+        ctx.lineTo(x1 - roadHalfWidth, y1 + 1);
+        ctx.lineTo(x2 - roadHalfWidth, y2);
+        ctx.lineTo(x2 - roadHalfWidth - curbWidth, y2);
+        ctx.closePath();
+        ctx.fill();
+
+        // رصيف أيمن
+        ctx.beginPath();
+        ctx.moveTo(x1 + roadHalfWidth, y1 + 1);
+        ctx.lineTo(x1 + roadHalfWidth + curbWidth, y1 + 1);
+        ctx.lineTo(x2 + roadHalfWidth + curbWidth, y2);
+        ctx.lineTo(x2 + roadHalfWidth, y2);
+        ctx.closePath();
+        ctx.fill();
+
+        // الأسفلت
+        ctx.fillStyle = isEven ? '#282b30' : '#2d3138';
+        ctx.beginPath();
+        ctx.moveTo(x1 - roadHalfWidth, y1 + 1);
+        ctx.lineTo(x1 + roadHalfWidth, y1 + 1);
+        ctx.lineTo(x2 + roadHalfWidth, y2);
+        ctx.lineTo(x2 - roadHalfWidth, y2);
+        ctx.closePath();
+        ctx.fill();
+
+        // خطوط حافة الأسفلت البيضاء
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x1 - roadHalfWidth + 4, y1);
+        ctx.lineTo(x2 - roadHalfWidth + 4, y2);
+        ctx.moveTo(x1 + roadHalfWidth - 4, y1);
+        ctx.lineTo(x2 + roadHalfWidth - 4, y2);
+        ctx.stroke();
+
+        // الخط المتقطع في منتصف الممر
+        if (Math.abs(segIndex) % 3 === 0) {
+          ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
+          ctx.beginPath();
+          ctx.moveTo(x1 - 4, y1 + 1);
+          ctx.lineTo(x1 + 4, y1 + 1);
+          ctx.lineTo(x2 + 4, y2);
+          ctx.lineTo(x2 - 4, y2);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // خط البداية / النهاية (شطرنج أبيض وأسود كل لفة)
+        const lapPos = ((d % LAP_LENGTH) + LAP_LENGTH) % LAP_LENGTH;
+        if (lapPos === 0 && d > 0) {
+          const cols = 12;
+          const cellW = (roadHalfWidth * 2) / cols;
+          for (let c = 0; c < cols; c++) {
+            ctx.fillStyle = (c % 2 === 0) ? '#ffffff' : '#0f172a';
+            ctx.fillRect(x1 - roadHalfWidth + c * cellW, y2, cellW + 1, (y1 - y2) * 0.5);
+            ctx.fillStyle = (c % 2 === 0) ? '#0f172a' : '#ffffff';
+            ctx.fillRect(x1 - roadHalfWidth + c * cellW, y2 + (y1 - y2) * 0.5, cellW + 1, (y1 - y2) * 0.5);
+          }
+        }
+
+        // أشجار وإطارات حماية على جانبي المضمار
+        if (Math.abs(segIndex) % 4 === 0) {
+          const sideOffset = roadHalfWidth + 78;
+          // شجرة يسار
+          const txL = x1 - sideOffset;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+          ctx.beginPath();
+          ctx.arc(txL + 6, y1 + 6, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.arc(txL, y1, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath();
+          ctx.arc(txL - 4, y1 - 4, 13, 0, Math.PI * 2);
+          ctx.fill();
+
+          // شجرة يمين
+          const txR = x1 + sideOffset;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+          ctx.beginPath();
+          ctx.arc(txR + 6, y1 + 6, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.arc(txR, y1, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath();
+          ctx.arc(txR - 4, y1 - 4, 13, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 3. رسم الجزيئات (دخان/عشب)
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = p.life / p.maxLife;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // 4. رسم السيارة الوحيدة الكبيرة والواضحة
+      drawCar(
+        carScreenX,
+        carScreenY,
+        carW,
+        carH,
+        carAngle,
+        wheelSteer,
+        brakeInput,
+        turboInput,
+        speed / 1280
+      );
+
+      // 5. خطوط السرعة على الحواف عند التيربو
+      if (turboInput && speed > 750) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 6; i++) {
+          const sx = Math.random() > 0.5 ? Math.random() * width * 0.16 : width - Math.random() * width * 0.16;
+          const sy = Math.random() * height;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx, sy + 70 + Math.random() * 60);
+          ctx.stroke();
+        }
+      }
+
+      // تحديث لوحة المعلومات
+      const kmh = Math.round(speed * 0.26);
+      const meters = Math.floor(distance / 10);
+      const lap = Math.floor(distance / LAP_LENGTH) + 1;
+
+      speedEl.textContent = kmh;
+      lapEl.textContent = lap;
+      distEl.textContent = meters >= 1000 ? `${(meters / 1000).toFixed(2)} كم` : `${meters} م`;
+
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

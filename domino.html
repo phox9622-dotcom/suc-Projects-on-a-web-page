@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لعبة الدومينو</title>
+  <style>
+    :root {
+      --felt-bg: #14532d;
+      --felt-dark: #0b331b;
+      --tile-bg: #fdfbf7;
+      --tile-border: #d6cfc2;
+      --pip-color: #1e293b;
+      --accent: #f59e0b;
+      --accent-hover: #d97706;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background: radial-gradient(circle at center, var(--felt-bg) 0%, var(--felt-dark) 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+      user-select: none;
+    }
+
+    /* الشريط العلوي */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.35);
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .title {
+      font-size: 1.3rem;
+      font-weight: bold;
+      color: var(--accent);
+    }
+
+    .scores {
+      display: flex;
+      gap: 18px;
+      font-size: 0.95rem;
+    }
+
+    .score-box span {
+      font-weight: bold;
+      color: #fde047;
+    }
+
+    button {
+      background: var(--accent);
+      color: #111827;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.2s, opacity 0.2s;
+      font-size: 0.95rem;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #334155;
+      color: #f8fafc;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #475569;
+    }
+
+    /* منطقة الخصم (الكمبيوتر) */
+    .bot-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0;
+    }
+
+    .bot-label {
+      font-size: 0.95rem;
+      background: rgba(0, 0, 0, 0.3);
+      padding: 4px 14px;
+      border-radius: 20px;
+    }
+
+    .bot-hand {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .tile-back {
+      width: 26px;
+      height: 48px;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      border: 2px solid #94a3b8;
+      border-radius: 6px;
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+      position: relative;
+    }
+
+    .tile-back::after {
+      content: "";
+      position: absolute;
+      inset: 4px;
+      border: 1px dashed rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+    }
+
+    /* شريط الحالة */
+    .status-bar {
+      text-align: center;
+      background: rgba(0, 0, 0, 0.4);
+      padding: 8px 16px;
+      border-radius: 10px;
+      margin: 0 auto 10px;
+      font-size: 1rem;
+      min-width: 280px;
+      max-width: 95%;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .status-highlight {
+      color: #fde047;
+      font-weight: bold;
+    }
+
+    /* لوحة اللعب */
+    .board-wrapper {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      overflow-x: auto;
+      background: rgba(0, 0, 0, 0.22);
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 24px 20px;
+      min-height: 190px;
+      box-shadow: inset 0 0 25px rgba(0, 0, 0, 0.5);
+      /* إبقاء اللوحة من اليسار لليمين لضمان اتساق السلسلة */
+      direction: ltr;
+    }
+
+    .board-track {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin: 0 auto;
+    }
+
+    .empty-board-msg {
+      color: rgba(255, 255, 255, 0.5);
+      font-size: 1.05rem;
+      direction: rtl;
+    }
+
+    /* مناطق الاختيار عند إمكانية اللعب في الطرفين */
+    .drop-zone {
+      width: 58px;
+      height: 58px;
+      border: 2px dashed #fde047;
+      border-radius: 10px;
+      background: rgba(253, 224, 71, 0.18);
+      color: #fde047;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 0.85rem;
+      cursor: pointer;
+      flex-shrink: 0;
+      animation: pulse 1.2s infinite;
+      direction: rtl;
+    }
+
+    .drop-zone:hover {
+      background: rgba(253, 224, 71, 0.35);
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    /* تصميم قطعة الدومينو */
+    .domino {
+      background: var(--tile-bg);
+      border: 2px solid var(--tile-border);
+      border-radius: 8px;
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.45), inset 0 -2px 0 rgba(0, 0, 0, 0.1);
+      display: flex;
+      flex-shrink: 0;
+      position: relative;
+      transition: transform 0.18s, box-shadow 0.18s, opacity 0.2s;
+    }
+
+    .domino.vertical {
+      flex-direction: column;
+      width: 44px;
+      height: 86px;
+    }
+
+    .domino.horizontal {
+      flex-direction: row;
+      width: 86px;
+      height: 44px;
+    }
+
+    .domino-half {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      padding: 4px;
+      place-items: center;
+    }
+
+    .domino.vertical .domino-half:first-child {
+      border-bottom: 2px solid #94a3b8;
+    }
+
+    .domino.horizontal .domino-half:first-child {
+      border-right: 2px solid #94a3b8;
+    }
+
+    .pip {
+      width: 7px;
+      height: 7px;
+      background: var(--pip-color);
+      border-radius: 50%;
+    }
+
+    /* منطقة اللاعب */
+    .player-area {
+      margin-top: 12px;
+      background: rgba(0, 0, 0, 0.3);
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .player-hand {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      min-height: 92px;
+      align-items: center;
+    }
+
+    .player-hand .domino {
+      cursor: pointer;
+    }
+
+    .player-hand .domino.playable {
+      box-shadow: 0 0 0 3px #4ade80, 0 6px 12px rgba(0, 0, 0, 0.5);
+    }
+
+    .player-hand .domino.playable:hover {
+      transform: translateY(-8px);
+    }
+
+    .player-hand .domino.selected {
+      transform: translateY(-10px);
+      box-shadow: 0 0 0 3px #fde047, 0 8px 16px rgba(0, 0, 0, 0.6);
+    }
+
+    .player-hand .domino.disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    /* نافذة نهاية الجولة */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+
+    .modal-overlay.show {
+      display: flex;
+    }
+
+    .modal {
+      background: #1e293b;
+      border: 2px solid var(--accent);
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 400px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal h2 {
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+
+    .modal p {
+      margin-bottom: 18px;
+      line-height: 1.6;
+      color: #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="title">🎲 لعبة الدومينو</div>
+    <div class="scores">
+      <div class="score-box">أنت: <span id="player-score">0</span></div>
+      <div class="score-box">الكمبيوتر: <span id="bot-score">0</span></div>
+    </div>
+    <button onclick="startNewMatch()">مباراة جديدة</button>
+  </header>
+
+  <!-- منطقة الكمبيوتر -->
+  <div class="bot-area">
+    <div class="bot-label">الكمبيوتر (<span id="bot-count">7</span> قطع)</div>
+    <div class="bot-hand" id="bot-hand"></div>
+  </div>
+
+  <!-- شريط الحالة -->
+  <div class="status-bar" id="status-bar">دورك! اختر قطعة للبدء.</div>
+
+  <!-- طاولة اللعب -->
+  <div class="board-wrapper" id="board-wrapper">
+    <div class="board-track" id="board-track">
+      <div class="empty-board-msg">الطاولة فارغة — العب أي قطعة للبدء</div>
+    </div>
+  </div>
+
+  <!-- منطقة اللاعب -->
+  <div class="player-area">
+    <div class="controls">
+      <button id="draw-btn" onclick="playerDraw()">سحب من المخزن (<span id="boneyard-count">14</span>)</button>
+      <button id="pass-btn" class="btn-secondary" onclick="playerPass()" disabled>تمرير الدور</button>
+    </div>
+    <div class="player-hand" id="player-hand"></div>
+  </div>
+
+  <!-- نافذة النتيجة -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal">
+      <h2 id="modal-title">انتهت الجولة</h2>
+      <p id="modal-desc"></p>
+      <button onclick="startNewRound()">الجولة التالية</button>
+    </div>
+  </div>
+
+  <script>
+    // مواضع النقاط في شبكة 3×3 لكل رقم من 0 إلى 6
+    const PIP_MAP_VERTICAL = {
+      0: [],
+      1: [4],
+      2: [0, 8],
+      3: [0, 4, 8],
+      4: [0, 2, 6, 8],
+      5: [0, 2, 4, 6, 8],
+      6: [0, 2, 3, 5, 6, 8]
+    };
+
+    const PIP_MAP_HORIZONTAL = {
+      0: [],
+      1: [4],
+      2: [2, 6],
+      3: [2, 4, 6],
+      4: [0, 2, 6, 8],
+      5: [0, 2, 4, 6, 8],
+      6: [0, 1, 2, 6, 7, 8]
+    };
+
+    let boneyard = [];
+    let playerHand = [];
+    let botHand = [];
+    let board = []; // كل عنصر: { a, b, isDouble } حيث a جهة اليسار و b جهة اليمين
+    let leftEnd = null;
+    let rightEnd = null;
+    let currentTurn = 'player'; // 'player' | 'bot'
+    let selectedTileIndex = null;
+    let consecutivePasses = 0;
+    let gameOver = false;
+
+    let playerTotalScore = 0;
+    let botTotalScore = 0;
+
+    // إنشاء مجموعة الدومينو الكاملة (28 قطعة)
+    function createDominoSet() {
+      const set = [];
+      for (let i = 0; i <= 6; i++) {
+        for (let j = i; j <= 6; j++) {
+          set.push({ a: i, b: j });
+        }
+      }
+      // خلط القطع (Fisher-Yates)
+      for (let i = set.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [set[i], set[j]] = [set[j], set[i]];
+      }
+      return set;
+    }
+
+    function startNewMatch() {
+      playerTotalScore = 0;
+      botTotalScore = 0;
+      updateScores();
+      startNewRound();
+    }
+
+    function startNewRound() {
+      document.getElementById('modal-overlay').classList.remove('show');
+      const deck = createDominoSet();
+      playerHand = deck.slice(0, 7);
+      botHand = deck.slice(7, 14);
+      boneyard = deck.slice(14);
+      board = [];
+      leftEnd = null;
+      rightEnd = null;
+      selectedTileIndex = null;
+      consecutivePasses = 0;
+      gameOver = false;
+      currentTurn = 'player';
+
+      setStatus('دورك! العب أي قطعة للبدء.');
+      renderAll();
+    }
+
+    function setStatus(html) {
+      document.getElementById('status-bar').innerHTML = html;
+    }
+
+    function updateScores() {
+      document.getElementById('player-score').textContent = playerTotalScore;
+      document.getElementById('bot-score').textContent = botTotalScore;
+    }
+
+    // إنشاء عنصر DOM لقطعة دومينو
+    function createDominoElement(valA, valB, orientation) {
+      const el = document.createElement('div');
+      el.className = `domino ${orientation}`;
+
+      const map = orientation === 'vertical' ? PIP_MAP_VERTICAL : PIP_MAP_HORIZONTAL;
+
+      [valA, valB].forEach(val => {
+        const half = document.createElement('div');
+        half.className = 'domino-half';
+        const activePips = map[val];
+        for (let i = 0; i < 9; i++) {
+          const cell = document.createElement('div');
+          if (activePips.includes(i)) {
+            cell.className = 'pip';
+          }
+          half.appendChild(cell);
+        }
+        el.appendChild(half);
+      });
+
+      return el;
+    }
+
+    // التحقق من صلاحية قطعة للعب
+    function canPlayTile(tile) {
+      if (board.length === 0) return { left: true, right: true };
+      return {
+        left: tile.a === leftEnd || tile.b === leftEnd,
+        right: tile.a === rightEnd || tile.b === rightEnd
+      };
+    }
+
+    function hasPlayableTile(hand) {
+      return hand.some(t => {
+        const fit = canPlayTile(t);
+        return fit.left || fit.right;
+      });
+    }
+
+    // وضع قطعة على الطاولة
+    function placeTile(tile, side) {
+      const isDouble = tile.a === tile.b;
+
+      if (board.length === 0) {
+        board.push({ a: tile.a, b: tile.b, isDouble });
+        leftEnd = tile.a;
+        rightEnd = tile.b;
+      } else if (side === 'left') {
+        if (tile.b === leftEnd) {
+          board.unshift({ a: tile.a, b: tile.b, isDouble });
+          leftEnd = tile.a;
+        } else {
+          board.unshift({ a: tile.b, b: tile.a, isDouble });
+          leftEnd = tile.b;
+        }
+      } else if (side === 'right') {
+        if (tile.a === rightEnd) {
+          board.push({ a: tile.a, b: tile.b, isDouble });
+          rightEnd = tile.b;
+        } else {
+          board.push({ a: tile.b, b: tile.a, isDouble });
+          rightEnd = tile.a;
+        }
+      }
+
+      consecutivePasses = 0;
+      scrollBoard(side);
+    }
+
+    function scrollBoard(side) {
+      setTimeout(() => {
+        const wrapper = document.getElementById('board-wrapper');
+        if (side === 'left') {
+          wrapper.scrollTo({ left: 0, behavior: 'smooth' });
+        } else {
+          wrapper.scrollTo({ left: wrapper.scrollWidth, behavior: 'smooth' });
+        }
+      }, 50);
+    }
+
+    // تفاعل اللاعب عند النقر على قطعة
+    function onPlayerTileClick(index) {
+      if (gameOver || currentTurn !== 'player') return;
+
+      const tile = playerHand[index];
+      const fit = canPlayTile(tile);
+      if (!fit.left && !fit.right) return;
+
+      // إذا كانت الطاولة فارغة أو تطابق جهة واحدة أو الطرفان متماثلان
+      if (board.length === 0 || (fit.left && !fit.right)) {
+        executePlayerMove(index, 'left');
+      } else if (fit.right && !fit.left) {
+        executePlayerMove(index, 'right');
+      } else if (leftEnd === rightEnd) {
+        executePlayerMove(index, 'right');
+      } else {
+        // تطابق الجهتين المختلفتين -> اسمح للاعب باختيار اليمين أو اليسار
+        selectedTileIndex = selectedTileIndex === index ? null : index;
+        if (selectedTileIndex !== null) {
+          setStatus('<span class="status-highlight">اختر الجهة</span> على الطاولة (يسار أو يمين) لوضع القطعة.');
+        } else {
+          setStatus('دورك! اختر قطعة للعب.');
+        }
+        renderAll();
+      }
+    }
+
+    function executePlayerMove(index, side) {
+      const tile = playerHand.splice(index, 1)[0];
+      selectedTileIndex = null;
+      placeTile(tile, side);
+
+      if (checkRoundEnd()) return;
+
+      currentTurn = 'bot';
+      setStatus('دور الكمبيوتر يفكر...');
+      renderAll();
+      setTimeout(botTurn, 800);
+    }
+
+    // السحب من المخزن للاعب
+    function playerDraw() {
+      if (gameOver || currentTurn !== 'player' || boneyard.length === 0) return;
+
+      const drawn = boneyard.pop();
+      playerHand.push(drawn);
+      selectedTileIndex = null;
+
+      if (hasPlayableTile(playerHand)) {
+        setStatus('سحبت قطعة صالحة للعب! يمكنك اللعب الآن.');
+      } else if (boneyard.length > 0) {
+        setStatus('القطعة المسحوبة لا تناسب الطاولة، اسحب مرة أخرى.');
+      } else {
+        setStatus('المخزن فارغ ولا توجد لديك قطعة مناسبة، اضغط تمرير الدور.');
+      }
+      renderAll();
+    }
+
+    // تمرير الدور للاعب
+    function playerPass() {
+      if (gameOver || currentTurn !== 'player') return;
+      consecutivePasses++;
+      selectedTileIndex = null;
+
+      if (consecutivePasses >= 2) {
+        resolveBlockedGame();
+        return;
+      }
+
+      currentTurn = 'bot';
+      setStatus('قمت بتمرير الدور. دور الكمبيوتر...');
+      renderAll();
+      setTimeout(botTurn, 800);
+    }
+
+    // منطق الكمبيوتر (AI)
+    function botTurn() {
+      if (gameOver) return;
+
+      // البحث عن جميع الحركات الممكنة
+      let moves = [];
+      botHand.forEach((tile, index) => {
+        const fit = canPlayTile(tile);
+        if (fit.left) moves.push({ index, side: 'left', weight: tile.a + tile.b + (tile.a === tile.b ? 5 : 0) });
+        if (fit.right && (board.length > 0)) moves.push({ index, side: 'right', weight: tile.a + tile.b + (tile.a === tile.b ? 5 : 0) });
+      });
+
+      // إذا لم يجد حركة، يسحب من المخزن
+      if (moves.length === 0 && boneyard.length > 0) {
+        const drawn = boneyard.pop();
+        botHand.push(drawn);
+        setStatus('الكمبيوتر سحب قطعة من المخزن...');
+        renderAll();
+        setTimeout(botTurn, 650);
+        return;
+      }
+
+      // إذا لم يجد والمخزن فارغ -> يمرر الدور
+      if (moves.length === 0) {
+        consecutivePasses++;
+        if (consecutivePasses >= 2) {
+          resolveBlockedGame();
+          return;
+        }
+        currentTurn = 'player';
+        setStatus('الكمبيوتر مرّر الدور! <span class="status-highlight">دورك الآن</span>.');
+        renderAll();
+        return;
+      }
+
+      // اختيار القطعة الأعلى نقاطاً (يفضل التخلص من الدوبل والأرقام الكبيرة)
+      moves.sort((a, b) => b.weight - a.weight);
+      const bestMove = moves[0];
+      const tile = botHand.splice(bestMove.index, 1)[0];
+      placeTile(tile, bestMove.side);
+
+      if (checkRoundEnd()) return;
+
+      currentTurn = 'player';
+      setStatus(`لعب الكمبيوتر [${tile.a}|${tile.b}]. <span class="status-highlight">دورك الآن</span>!`);
+      renderAll();
+    }
+
+    function sumHand(hand) {
+      return hand.reduce((sum, t) => sum + t.a + t.b, 0);
+    }
+
+    function checkRoundEnd() {
+      if (playerHand.length === 0) {
+        const points = sumHand(botHand);
+        playerTotalScore += points;
+        endRound('🎉 فزت بالجولة!', `أنهيت جميع قطعك وحصلت على ${points} نقطة من يد الكمبيوتر.`);
+        return true;
+      }
+      if (botHand.length === 0) {
+        const points = sumHand(playerHand);
+        botTotalScore += points;
+        endRound('💻 فاز الكمبيوتر بالجولة', `أنهى الكمبيوتر جميع قطعه وحصل على ${points} نقطة من يدك.`);
+        return true;
+      }
+      return false;
+    }
+
+    function resolveBlockedGame() {
+      const pSum = sumHand(playerHand);
+      const bSum = sumHand(botHand);
+
+      if (pSum < bSum) {
+        const diff = bSum - pSum;
+        playerTotalScore += diff;
+        endRound('🔒 قفلة — أنت الفائز!', `مجموع نقاطك (${pSum}) أقل من الكمبيوتر (${bSum}). ربحت ${diff} نقطة.`);
+      } else if (bSum < pSum) {
+        const diff = pSum - bSum;
+        botTotalScore += diff;
+        endRound('🔒 قفلة — فاز الكمبيوتر', `مجموع نقاط الكمبيوتر (${bSum}) أقل منك (${pSum}). ربح ${diff} نقطة.`);
+      } else {
+        endRound('🤝 قفلة — تعادل!', `تساوى مجموع النقاط لكلا اللاعبين (${pSum} نقطة).`);
+      }
+    }
+
+    function endRound(title, desc) {
+      gameOver = true;
+      updateScores();
+      renderAll();
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-desc').textContent = desc;
+      document.getElementById('modal-overlay').classList.add('show');
+    }
+
+    // تحديث واجهة المستخدم بالكامل
+    function renderAll() {
+      // 1. يد الكمبيوتر
+      document.getElementById('bot-count').textContent = botHand.length;
+      const botHandEl = document.getElementById('bot-hand');
+      botHandEl.innerHTML = '';
+      for (let i = 0; i < botHand.length; i++) {
+        const back = document.createElement('div');
+        back.className = 'tile-back';
+        botHandEl.appendChild(back);
+      }
+
+      // 2. الطاولة
+      const trackEl = document.getElementById('board-track');
+      trackEl.innerHTML = '';
+
+      if (board.length === 0) {
+        const msg = document.createElement('div');
+        msg.className = 'empty-board-msg';
+        msg.textContent = 'الطاولة فارغة — العب أي قطعة للبدء';
+        trackEl.appendChild(msg);
+      } else {
+        // زر اللعب يسار إذا كانت هناك قطعة مختارة تطابق الطرفين
+        if (selectedTileIndex !== null) {
+          const leftZone = document.createElement('div');
+          leftZone.className = 'drop-zone';
+          leftZone.textContent = 'العب يسار';
+          leftZone.onclick = () => executePlayerMove(selectedTileIndex, 'left');
+          trackEl.appendChild(leftZone);
+        }
+
+        board.forEach(item => {
+          const orientation = item.isDouble ? 'vertical' : 'horizontal';
+          trackEl.appendChild(createDominoElement(item.a, item.b, orientation));
+        });
+
+        // زر اللعب يمين
+        if (selectedTileIndex !== null) {
+          const rightZone = document.createElement('div');
+          rightZone.className = 'drop-zone';
+          rightZone.textContent = 'العب يمين';
+          rightZone.onclick = () => executePlayerMove(selectedTileIndex, 'right');
+          trackEl.appendChild(rightZone);
+        }
+      }
+
+      // 3. يد اللاعب
+      const playerHandEl = document.getElementById('player-hand');
+      playerHandEl.innerHTML = '';
+      const playerHasPlayable = hasPlayableTile(playerHand);
+
+      playerHand.forEach((tile, index) => {
+        const el = createDominoElement(tile.a, tile.b, 'vertical');
+        const fit = canPlayTile(tile);
+        const isPlayable = !gameOver && currentTurn === 'player' && (fit.left || fit.right);
+
+        if (isPlayable) {
+          el.classList.add('playable');
+          if (selectedTileIndex === index) el.classList.add('selected');
+          el.onclick = () => onPlayerTileClick(index);
+        } else {
+          el.classList.add('disabled');
+        }
+
+        playerHandEl.appendChild(el);
+      });
+
+      // 4. أزرار التحكم (السحب والتمرير)
+      document.getElementById('boneyard-count').textContent = boneyard.length;
+      const drawBtn = document.getElementById('draw-btn');
+      const passBtn = document.getElementById('pass-btn');
+
+      drawBtn.disabled = gameOver || currentTurn !== 'player' || boneyard.length === 0 || playerHasPlayable;
+      passBtn.disabled = gameOver || currentTurn !== 'player' || boneyard.length > 0 || playerHasPlayable;
+    }
+
+    // بدء اللعبة عند تحميل الصفحة
+    startNewMatch();
+  </script>
+</body>
+</html>
